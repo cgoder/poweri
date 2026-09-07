@@ -1,8 +1,9 @@
-# Web 适配层定制清单（web/ 上游跟踪）
+# Web 适配层定制清单（迁移期上游资产）
 
-> 机制（spec 硬约束）：web/ 以 git subtree 跟踪 agegr/pi-web 上游。**定制优先新增独立文件**（上游不存在的文件 → subtree pull 零冲突）；**必须侵入上游文件的改动**记录于此清单（文件 + 理由 + 预期冲突风险），每次上游升级前对照本清单预期冲突。
+> **适用范围**：本清单只记录迁移期 web/ UI/交互资产与 agegr/pi-web 上游之间的差异。它不定义 PowerI 的终局 AgentClient、AgentHost、gateway、worker 或 Agent Runtime 架构；终局以 [ADR-0011](adr/0011-poweri-web-agent-surface.md) 为准。
+> 迁移期仍可使用 git subtree 跟踪上游；**定制优先新增独立文件**（上游不存在的文件 → subtree pull 零冲突），**必须侵入上游文件的改动**记录于此清单（文件 + 理由 + 预期冲突风险）。当 web UI 迁移完成或继续同步不再有价值时，可以停止 subtree pull。
 > **机器可读唯一源为 [`docs/web-customizations.json`](web-customizations.json)**（校验脚本 scripts/validate-customizations.mjs 读取），本表为人读视图，修改清单请改 JSON。
-> 维护：随适配层演进更新（ticket 04 建立，ticket 06 机器化）。
+> 维护：迁移期随适配层演进更新（ticket 04 建立，ticket 06 机器化）。
 
 ## 独立新增文件（零冲突，subtree pull 自动通过）
 
@@ -37,7 +38,8 @@
 | `web/app/api/skills/route.ts` | GET 经网关扫描；PATCH 拒绝（SKILL.md 在 worker PVC） | 技能播种走 seed-skills | 低 |
 | `web/app/api/cwd/browse/route.ts` | 网关模式拒绝（400） | 工作区固定 /workspace；防宿主目录枚举（上游 browse 无授权检查） | 低 |
 | `web/app/api/cwd/validate/route.ts` | 网关模式拒绝（400） | 工作区固定 /workspace | 低 |
-| `web/package.json` | dependencies 增加 `eventsource-parser@^3.1.1` | SSE 增量解析（业界标准，Vercel AI SDK 同款） | 低（上游加同依赖时冲突易解） |
+| `web/package.json` | 吸收 PowerI web 迁移基线的运行时依赖与版本（pi 0.84.4、Next 16.3.1、`ansi_up`、`web-push` 等），并保留 `eventsource-parser` | 同时支持端侧产品能力与 Gateway SSE 事件解析 | 中 |
+| `web/package-lock.json` | 与 `web/package.json` 的 PowerI web 迁移基线同步 | 锁定端侧能力及 Gateway SSE 依赖，保证 monorepo/web 的 `npm ci` 可复现 | 中 |
 
 ## gateway/ 内改动（源仓库已冻结归档，无 pull 冲突面；仅记录）
 
