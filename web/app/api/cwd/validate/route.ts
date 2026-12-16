@@ -2,24 +2,22 @@ import { NextResponse } from "next/server";
 import { statSync, type Stats } from "fs";
 import { homedir } from "os";
 import { isAbsolute, resolve } from "path";
+import { isHomeRelative } from "@/lib/directory-browser";
 import { allowFileRoot } from "@/lib/file-access";
-import { gatewayConfig } from "@/lib/gateway-client"; // PowerI 网关模式（ticket 05）
+import { errorMessage } from "@/lib/errors";
+import { cwdMissingBody } from "@/lib/missing-cwd";
 import { projectIdentityKey } from "@/lib/project-identity";
 import { resolveProject } from "@/lib/worktree";
 
 function normalizeCwd(cwd: string): string {
   if (cwd === "~") return homedir();
-  if (cwd.startsWith("~/")) return resolve(homedir(), cwd.slice(2));
+  if (isHomeRelative(cwd)) return resolve(homedir(), cwd.slice(2));
   return isAbsolute(cwd) ? cwd : resolve(cwd);
 }
 
 // POST /api/cwd/validate  body: { cwd: string }
 // Validates a candidate workspace before the UI selects it.
 export async function POST(req: Request) {
-  // ── PowerI 网关模式（ticket 05）：工作区固定为 /workspace，拒绝宿主路径校验 ──
-  if (gatewayConfig.enabled) {
-    return NextResponse.json({ error: "网关模式工作区固定为 /workspace" }, { status: 400 });
-  }
   try {
     const body = await req.json() as { cwd?: unknown };
     const cwd = typeof body.cwd === "string" ? body.cwd.trim() : "";
@@ -32,8 +30,12 @@ export async function POST(req: Request) {
     let stat: Stats;
     try {
       stat = statSync(normalizedCwd);
-    } catch {
-      return NextResponse.json({ error: `Directory does not exist: ${cwd}` }, { status: 400 });
+    } catch (error) {
+      // Typed only when nothing is there: the page forgets such a folder
+      // (#1879), and must not forget one it merely could not read.
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === "ENOENT" || code === "ENOTDIR") return NextResponse.json(cwdMissingBody(cwd), { status: 400 });
+      return NextResponse.json({ error: errorMessage(error) }, { status: 400 });
     }
 
     if (!stat.isDirectory()) {

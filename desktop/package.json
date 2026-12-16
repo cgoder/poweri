@@ -1,0 +1,23 @@
+{
+  "name": "@poweri/desktop",
+  "private": true,
+  "version": "0.2.12",
+  "description": "PowerI Desktop Tauri shell hosting upstream pi-web with PowerI branding",
+  "scripts": {
+    "shell:dev": "vite",
+    "shell:build": "vite build",
+    "shell:test": "node --experimental-strip-types --test src-tauri/shell/launch-machine.test.ts",
+    "desktop:dev": "node scripts/dev-shell.mjs",
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.11.1"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.11.5",
+    "vite": "^6.0.0"
+  },
+  "type": "module"
+}

@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PowerI</title>
+    <script type="module" src="/main.ts"></script>
+  </head>
+  <body>
+    <header class="topbar" id="topbar">
+      <div class="brand">
+        <img class="brand-logo" src="/icons/icon.png" alt="PowerI" />
+        <span class="title">PowerI</span>
+        <span class="brand-status">
+          <span class="dot" id="status-dot"></span>
+          <span id="status-text">启动中…</span>
+        </span>
+      </div>
+      <nav class="tabs">
+        <button class="tab active" data-tab="app">App</button>
+        <button class="tab" data-tab="cli">CLI</button>
+      </nav>
+      <button class="gear" id="gear-btn" title="设置">⚙<span class="update-dot hidden" id="gear-update-dot"></span></button>
+      <button class="bar-close" id="bar-close" title="隐藏工具栏">×</button>
+    </header>
+
+    <div class="grabber" id="grabber" title="显示工具栏"></div>
+
+    <main>
+      <section class="panel active" id="panel-app">
+        <div class="app-frame">
+          <div class="loading" id="loading">
+            <!-- fixed brand block: logo, name, version (shown throughout) -->
+            <div class="launch-frame" id="launch-frame">
+              <img class="app-icon" src="/icons/icon.png" alt="PowerI" />
+              <div class="brand-name">PowerI</div>
+              <span class="brand-ver" id="brand-ver"></span>
+            </div>
+            <!-- loading spinner: still-frame phase only; the wizard card
+                 takes over once the launch exceeds the fast path -->
+            <div class="spinner" id="loading-spinner"></div>
+
+            <!-- wizard card, revealed on the slow path -->
+            <div class="guide hidden" id="guide">
+              <div class="a-card">
+                <div class="a-head">
+                  <h2 class="a-title" id="guide-title">正在准备 PowerI</h2>
+                  <a class="a-link" id="btn-detail" title="查看检测明细与日志">详情 ▸</a>
+                </div>
+                <p class="a-sub" id="guide-sub"></p>
+                <div class="a-steps">
+                  <div class="a-step" data-step="0">
+                    <span class="dot" id="step-dot-0"></span>
+                    <span class="label">检测环境</span>
+                    <span class="a-connector" data-conn="0"></span>
+                  </div>
+                  <div class="a-step" data-step="1">
+                    <span class="dot" id="step-dot-1"></span>
+                    <span class="label">准备 PowerI</span>
+                    <span class="a-connector" data-conn="1"></span>
+                  </div>
+                  <div class="a-step" data-step="2">
+                    <span class="dot" id="step-dot-2"></span>
+                    <span class="label">启动服务</span>
+                  </div>
+                </div>
+                <p class="a-detail" id="guide-detail"></p>
+                <div class="a-error hidden" id="guide-error">
+                  <div class="head"><span>⚠</span> <span id="err-title"></span></div>
+                  <p class="why" id="err-why"></p>
+                  <p class="fix" id="err-fix"></p>
+                  <div class="actions">
+                    <button class="btn primary" id="btn-retry"></button>
+                    <button class="btn ghost" id="btn-copy-error">复制命令</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- detail modal: env checks + live log + fix guidance -->
+            <div class="overlay hidden" id="detail-overlay">
+              <div class="modal">
+                <div class="modal-head">
+                  <h3>环境详情</h3>
+                  <button class="x" id="btn-detail-close" title="关闭">×</button>
+                </div>
+                <div class="b-checks" id="detail-checks"></div>
+                <div class="b-panel">
+                  <h4>日志</h4>
+                  <pre class="b-log" id="detail-log"></pre>
+                  <p class="b-fix hidden" id="detail-fix"></p>
+                </div>
+              </div>
+            </div>
+          </div>
+          <iframe id="app-iframe" src="about:blank" title="PowerI" allow="clipboard-write"></iframe>
+        </div>
+      </section>
+
+      <section class="panel" id="panel-cli">
+        <div class="cli-toolbar">
+          <button id="btn-start">启动</button>
+          <button id="btn-stop">停止</button>
+          <button id="btn-restart">重启</button>
+          <span class="spacer"></span>
+          <button id="btn-clear">清空</button>
+          <button id="btn-copy">复制</button>
+        </div>
+        <pre class="log" id="log"></pre>
+      </section>
+    </main>
+
+    <!-- settings drawer (S3): server config + about/upgrade -->
+    <div class="drawer-scrim hidden" id="drawer-scrim"></div>
+    <aside class="drawer hidden" id="drawer">
+      <div class="drawer-head">
+        <h3>设置</h3>
+        <button class="x" id="drawer-close" title="关闭">×</button>
+      </div>
+      <div class="drawer-body">
+        <div class="d-section">
+          <div class="d-section-title">服务器</div>
+          <div class="field">
+            <label>监听地址</label>
+            <div class="seg" id="host-seg">
+              <button data-host="127.0.0.1" class="active">仅本机</button>
+              <button data-host="0.0.0.0">局域网</button>
+            </div>
+            <p class="muted lan-warning hidden" id="lan-warning">⚠ 局域网模式下 PowerI 的 HTTP 无加密，请仅在受信任网络中使用</p>
+          </div>
+          <div class="field">
+            <label for="port-input">端口号</label>
+            <input class="input mono" id="port-input" type="number" min="1024" max="65535" />
+            <p class="muted">范围 1024–65535 · 修改后需重启服务生效</p>
+          </div>
+          <div class="field">
+            <label>访问地址</label>
+            <div class="url-preview mono" id="url-preview"></div>
+          </div>
+          <div class="d-actions">
+            <button class="btn ghost sm" id="port-reset" title="恢复默认端口">默认</button>
+            <button class="btn sm" id="port-save">保存并重启</button>
+          </div>
+          <p class="muted save-msg hidden" id="save-msg"></p>
+        </div>
+        <div class="d-section">
+          <div class="d-section-title">关于与更新</div>
+          <div class="about-row"><span>桌面壳</span><span class="mono" id="about-shell-ver">—</span></div>
+          <div class="about-row"><span>PowerI Web</span><span class="mono" id="about-web-ver">—</span></div>
+          <p class="muted update-status hidden" id="update-status"></p>
+          <div class="d-actions update-actions">
+            <button class="btn ghost sm" id="btn-check-update">检查更新</button>
+            <button class="btn sm hidden" id="btn-upgrade-poweri">立即升级</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </body>
+</html>

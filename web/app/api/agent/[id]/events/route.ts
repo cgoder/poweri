@@ -1,29 +1,27 @@
 import { createAgentEventStream } from "@/lib/agent-event-stream";
 import { resolveSessionPath } from "@/lib/session-reader";
 import { getRpcSession, startRpcSession } from "@/lib/rpc-manager";
-import { gatewayConfig, isGatewaySessionOwner, GatewaySessionClient } from "@/lib/gateway-client"; // PowerI 网关模式（ticket 04）
+import { isValidLivenessHolder } from "@/lib/session-liveness";
+import { describeStreamClient } from "@/lib/stream-client";
 
 export const dynamic = "force-dynamic";
 
-// GET /api/agent/[id]/events - SSE stream of agent events
+// GET /api/agent/[id]/events?holder=<page id> - SSE stream of agent events. The holder, the
+// request's reported address and its browser label only label the stream for the debug panel: the
+// page's lease renewals keep the session alive, never the stream (#1283).
 export async function GET(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
   if (req.signal.aborted) return new Response(null, { status: 204 });
+  const holderParam = new URL(req.url).searchParams.get("holder");
+  const holder = isValidLivenessHolder(holderParam) ? holderParam : null;
 
   // Fast path: already-running session
   const session = getRpcSession(id);
   let sessionPromise;
   if (session?.isAlive()) {
-    // PowerI 网关模式（ticket 04）：跨用户隔离——请求者不是会话所有者则拒绝（registry 单实例共享）
-    if (gatewayConfig.enabled) {
-      const gw = session as unknown as GatewaySessionClient;
-      if (!(await isGatewaySessionOwner(gw))) {
-        return new Response("Session not found", { status: 404 });
-      }
-    }
     sessionPromise = Promise.resolve(session);
   } else {
     const filePath = await resolveSessionPath(id);
@@ -34,7 +32,7 @@ export async function GET(
     sessionPromise = startRpcSession(id, filePath, undefined).then((result) => result.session);
   }
 
-  const stream = createAgentEventStream(req, id, sessionPromise);
+  const stream = createAgentEventStream(req, id, sessionPromise, { holder, ...describeStreamClient(req.headers) });
 
   return new Response(stream, {
     headers: {

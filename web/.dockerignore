@@ -1,6 +1,16 @@
-# 构建上下文排除（镜像内产物由 Dockerfile 多阶段 COPY，无需发送）
-node_modules
-.next
 .git
-*.log
-.turbo
+.github
+.claude
+demo
+e2e
+.next
+node_modules
+coverage
+test-results
+.env
+.env.*
+!.env.example
+.DS_Store
+*.tsbuildinfo
+next-env.d.ts
+workspace

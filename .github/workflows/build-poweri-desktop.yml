@@ -1,0 +1,143 @@
+# Build the PowerI desktop app (Tauri shell in desktop/src-tauri/) on every
+# relevant push and publish installer bundles to a GitHub Release on release tags.
+#
+# Events:
+#   - push to ANY branch touching desktop/** or this file: build the platform
+#     matrix and upload bundles as preview artifacts (kept for 14 days).
+#   - push of release tag (poweri-v* / poweri-app-v*): same matrix plus a
+#     GitHub Release draft with the installers attached.
+#   - workflow_dispatch: build the selected branch only, no Release.
+
+name: Build PowerI desktop
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - desktop/**
+      - .github/workflows/build-poweri-desktop.yml
+    tags:
+      - poweri-v*
+      - poweri-app-v*
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PRIMARY_NODE_VERSION: '24'
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macos-arm64
+            os: macos-latest
+            rust-target: aarch64-apple-darwin
+            bundles: app,dmg
+          - name: macos-x64
+            os: macos-latest
+            rust-target: x86_64-apple-darwin
+            bundles: dmg
+          - name: windows-x64
+            os: windows-latest
+            rust-target: x86_64-pc-windows-msvc
+            bundles: nsis
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.PRIMARY_NODE_VERSION }}
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust-target }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './desktop/src-tauri -> target'
+
+      - name: Install desktop shell dependencies
+        working-directory: desktop
+        shell: bash
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: Check tag matches tauri.conf.json version (tag pushes only)
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          TAG="${GITHUB_REF_NAME#poweri-app-v}"
+          TAG="${TAG#poweri-v}"
+          APP=$(node -p "require('./desktop/src-tauri/tauri.conf.json').version")
+          if [ "$TAG" != "$APP" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match tauri.conf.json version $APP"
+            exit 1
+          fi
+
+      - name: Run shell unit tests
+        working-directory: desktop
+        timeout-minutes: 10
+        run: npm run shell:test
+
+      - name: Build (release)
+        working-directory: desktop
+        run: npm run build -- --target ${{ matrix.rust-target }} --bundles ${{ matrix.bundles }}
+
+      - name: List bundle outputs
+        shell: bash
+        run: |
+          echo '--- bundle dirs ---'
+          find desktop/src-tauri/target -type d -name bundle -print
+          echo '--- dmg/exe anywhere under target ---'
+          find desktop/src-tauri/target \( -name '*.dmg' -o -name '*.exe' \) -print
+
+      - name: Collect bundles
+        shell: bash
+        run: |
+          mkdir -p dist-bundles
+          find desktop/src-tauri/target -type f -path '*/bundle/*' \( -name '*.dmg' -o -name '*.exe' \) -exec cp {} dist-bundles/ \;
+          ls -la dist-bundles
+
+      - name: Upload bundles
+        uses: actions/upload-artifact@v4
+        with:
+          name: poweri-${{ matrix.name }}
+          path: dist-bundles/*
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/poweri-v') || startsWith(github.ref, 'refs/tags/poweri-app-v')
+    needs: build
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: bundles
+          merge-multiple: true
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" bundles/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "PowerI $GITHUB_REF_NAME" \
+            --notes "Installers built by GitHub Actions. macOS builds are unsigned; remove the quarantine flag before first launch." \
+            --draft

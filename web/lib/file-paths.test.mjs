@@ -6,47 +6,47 @@ async function loadSubject() {
   return createJiti(import.meta.url).import("./file-paths.ts");
 }
 
-test("encodeFilePathForApi round-trips UNC paths through the marker segment", async () => {
-  const { encodeFilePathForApi, decodeFilePathFromApi } = await loadSubject();
-
-  // \\wsl$\Ubuntu\home\user\project — the WSL share form. The old encoder
-  // dropped the empty segments the `//` prefix splits into, so the server
-  // recovered "/wsl$/..." (a drive-relative path) instead of the UNC form
-  // and the containment check failed with 403 Access denied.
-  const unc = "\\\\wsl$\\Ubuntu\\home\\user\\project";
-  const encoded = encodeFilePathForApi(unc);
-  assert.ok(encoded.startsWith("__pi_unc__/"), `UNC prefix must survive encoding, got ${encoded}`);
-  const segments = decodeURIComponent(encoded).split("/").filter(Boolean);
-  const decoded = decodeFilePathFromApi(segments);
-  assert.equal(decoded, "//wsl$/Ubuntu/home/user/project");
+test("encodeFilePathForApi keeps a UNC root inside the first segment", async () => {
+  const { encodeFilePathForApi } = await loadSubject();
+  // The catch-all route cannot carry a literal "//" prefix — URL routing
+  // normalizes it away — so the root is folded into segment one as %2F%2Fhost.
+  assert.equal(
+    encodeFilePathForApi("\\\\192.0.2.1\\share\\dir"),
+    "%2F%2F192.0.2.1/share/dir",
+  );
+  assert.equal(
+    encodeFilePathForApi("//192.0.2.1/share/dir"),
+    "%2F%2F192.0.2.1/share/dir",
+  );
+  assert.equal(
+    encodeFilePathForApi("\\\\192.0.2.1\\share"),
+    "%2F%2F192.0.2.1/share",
+  );
 });
 
-test("encodeFilePathForApi round-trips wsl.localhost and drive-letter paths", async () => {
-  const { encodeFilePathForApi, decodeFilePathFromApi } = await loadSubject();
-
-  const wslLocal = "\\\\wsl.localhost\\Ubuntu\\home\\user";
-  const encodedLocal = encodeFilePathForApi(wslLocal);
-  const segmentsLocal = decodeURIComponent(encodedLocal).split("/").filter(Boolean);
-  assert.equal(decodeFilePathFromApi(segmentsLocal), "//wsl.localhost/Ubuntu/home/user");
-
-  // Drive-letter paths must not gain the UNC marker.
-  const drive = "D:\\repo\\sub";
-  const encodedDrive = encodeFilePathForApi(drive);
-  assert.ok(!encodedDrive.startsWith("__pi_unc__/"), `drive paths must not be marked, got ${encodedDrive}`);
-  const segmentsDrive = decodeURIComponent(encodedDrive).split("/").filter(Boolean);
-  assert.equal(decodeFilePathFromApi(segmentsDrive), "D:/repo/sub");
+test("encodeFilePathForApi encodes drive and POSIX paths per segment", async () => {
+  const { encodeFilePathForApi } = await loadSubject();
+  assert.equal(encodeFilePathForApi("D:\\repo\\a file.ts"), "D%3A/repo/a%20file.ts");
+  assert.equal(encodeFilePathForApi("/tmp/a file.ts"), "tmp/a%20file.ts");
+  assert.equal(encodeFilePathForApi("/tmp/dir/"), "tmp/dir");
 });
 
-test("encodeFilePathForApi round-trips POSIX and relative-looking paths unchanged", async () => {
-  const { encodeFilePathForApi, decodeFilePathFromApi } = await loadSubject();
+test("getFileName and getFileDirectory handle UNC paths", async () => {
+  const { getFileName, getFileDirectory } = await loadSubject();
+  assert.equal(getFileName("\\\\host\\share\\dir\\file.ts"), "file.ts");
+  assert.equal(getFileDirectory("\\\\host\\share\\dir\\file.ts"), "//host/share/dir");
+  assert.equal(getFileDirectory("//host/share/dir"), "//host/share");
+});
 
-  // POSIX paths are encoded without a leading slash (the catch-all route
-  // strips it); decodeFilePathFromApi restores what encode emitted.
-  const posix = "/Users/tianzhao/code/github/pi-web";
-  const segments = decodeURIComponent(encodeFilePathForApi(posix)).split("/").filter(Boolean);
-  assert.equal(decodeFilePathFromApi(segments), "Users/tianzhao/code/github/pi-web");
+test("joinFilePath preserves the UNC root", async () => {
+  const { joinFilePath } = await loadSubject();
+  assert.equal(joinFilePath("\\\\host\\share\\dir", "child"), "//host/share/dir/child");
+});
 
-  const weird = "wsl$/Ubuntu"; // not a UNC path, just a weird relative name
-  const segmentsWeird = decodeURIComponent(encodeFilePathForApi(weird)).split("/").filter(Boolean);
-  assert.equal(decodeFilePathFromApi(segmentsWeird), "wsl$/Ubuntu");
+test("getRelativeFilePath strips a UNC cwd prefix", async () => {
+  const { getRelativeFilePath } = await loadSubject();
+  assert.equal(
+    getRelativeFilePath("\\\\host\\share\\dir\\sub\\file.ts", "\\\\host\\share\\dir"),
+    "sub/file.ts",
+  );
 });

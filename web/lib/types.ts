@@ -1,27 +1,45 @@
-// Types mirrored from pi-mono coding-agent session-manager
+// Session file entries are pi's own (the SDK's session-manager types): what `SessionManager`
+// reads and writes, raw. The message and content types below are pi-web's display shape, the
+// one the page renders after normalizeToolCalls() converts a raw message: tool calls by
+// `toolCallId` / `toolName` / `input`; an image in pi's inline shape or a `source` pi-web built.
+export type {
+  BranchSummaryEntry,
+  CompactionEntry,
+  ContextEditEntry,
+  CustomEntry,
+  CustomMessageEntry,
+  FileEntry,
+  ModelChangeEntry,
+  SessionEntry,
+  SessionEntryBase,
+  SessionHeader,
+  SessionInfoEntry,
+  SessionMessageEntry,
+  ThinkingLevelChangeEntry,
+} from "@earendil-works/pi-coding-agent";
+import type { SessionEntry } from "@earendil-works/pi-coding-agent";
 
-export interface SessionHeader {
-  type: "session";
-  version?: number;
-  id: string;
-  timestamp: string;
-  cwd: string;
-  parentSession?: string;
-}
-
-export interface SessionEntryBase {
-  type: string;
-  id: string;
-  parentId: string | null;
-  timestamp: string;
-}
+/** pi's package root does not export these two entry types; the union holds them. */
+export type LabelEntry = Extract<SessionEntry, { type: "label" }>;
+export type UsageEntry = Extract<SessionEntry, { type: "usage" }>;
 
 export interface TextContent {
   type: "text";
   text: string;
 }
 
-export interface ImageContent {
+/** An image as pi stores it (pi-ai's `ImageContent`): inline base64 data and its MIME type. */
+export interface InlineImageContent {
+  type: "image";
+  data: string;
+  mimeType: string;
+}
+
+/**
+ * An image in the shape pi-web builds itself: a tool result's image the history defers to a
+ * URL (`deferToolResultBase64Images()`), or the page's own copy of a prompt it just sent.
+ */
+export interface SourceImageContent {
   type: "image";
   source: {
     type: "base64" | "url";
@@ -31,10 +49,12 @@ export interface ImageContent {
   };
 }
 
+export type ImageContent = InlineImageContent | SourceImageContent;
+
 export interface ThinkingContent {
   type: "thinking";
   thinking: string;
-  /** Historical content omitted from the initial response and loaded on demand. */
+  /** Historical content is a short preview; full reasoning is loaded on demand. */
   deferred?: boolean;
 }
 
@@ -76,7 +96,10 @@ export interface AssistantMessage {
   provider: string;
   stopReason?: string;
   errorMessage?: string;
+  /** When the request started. */
   timestamp?: number;
+  /** From `timestamp` until the response ended, measured by pi (pi 1.1); absent for older messages. */
+  durationMs?: number;
   usage?: AgentUsage;
 }
 
@@ -88,6 +111,8 @@ export interface ToolResultMessage {
   isError?: boolean;
   details?: unknown;
   timestamp?: number;
+  /** How long the tool ran, measured by pi with a monotonic clock (pi 1.1); absent for older results. */
+  durationMs?: number;
   usage?: AgentUsage;
 }
 
@@ -108,6 +133,8 @@ export interface BashExecutionMessage {
   cancelled?: boolean;
   truncated?: boolean;
   fullOutputPath?: string;
+  /** Why a truncated output could not be saved to a temp file (pi 1.6.1). */
+  fullOutputError?: string;
   excludeFromContext?: boolean;
   timestamp?: number;
 }
@@ -191,7 +218,17 @@ export type ExtensionUiRequest =
       method: "custom";
       lines: string[];
       closed?: boolean;
+      /**
+       * pi-web's own: a web card answers this request (ADR 0008), and `lines` are its fallback.
+       * A tool call's card, or the card a command's `custom()` named: its placement and the
+       * JSON its `props()` returned at this render.
+       */
+      webCard?: WebCardOnRequest;
     };
+
+export type WebCardOnRequest =
+  | { toolCallId: string }
+  | { placement: "float" | "panel"; props?: unknown };
 
 export type BlockingExtensionUiRequest = Extract<
   ExtensionUiRequest,
@@ -214,79 +251,6 @@ export interface ExtensionWidgetItem {
   placement: "aboveEditor" | "belowEditor";
 }
 
-export interface SessionMessageEntry extends SessionEntryBase {
-  type: "message";
-  message: AgentMessage;
-}
-
-export interface ThinkingLevelChangeEntry extends SessionEntryBase {
-  type: "thinking_level_change";
-  thinkingLevel: string;
-}
-
-export interface ModelChangeEntry extends SessionEntryBase {
-  type: "model_change";
-  provider: string;
-  modelId: string;
-}
-
-export interface CompactionEntry extends SessionEntryBase {
-  type: "compaction";
-  summary: string;
-  firstKeptEntryId: string;
-  tokensBefore: number;
-  details?: unknown;
-  fromHook?: boolean;
-  usage?: AgentUsage;
-}
-
-export interface BranchSummaryEntry extends SessionEntryBase {
-  type: "branch_summary";
-  fromId: string;
-  summary: string;
-  details?: unknown;
-  fromHook?: boolean;
-  usage?: AgentUsage;
-}
-
-export interface CustomEntry extends SessionEntryBase {
-  type: "custom";
-  customType: string;
-  data?: unknown;
-}
-
-export interface CustomMessageEntry extends SessionEntryBase {
-  type: "custom_message";
-  customType: string;
-  content: string | (TextContent | ImageContent)[];
-  details?: unknown;
-  display: boolean;
-}
-
-export interface LabelEntry extends SessionEntryBase {
-  type: "label";
-  targetId: string;
-  label: string | undefined;
-}
-
-export interface SessionInfoEntry extends SessionEntryBase {
-  type: "session_info";
-  name?: string;
-}
-
-export type SessionEntry =
-  | SessionMessageEntry
-  | ThinkingLevelChangeEntry
-  | ModelChangeEntry
-  | CompactionEntry
-  | BranchSummaryEntry
-  | CustomEntry
-  | CustomMessageEntry
-  | LabelEntry
-  | SessionInfoEntry;
-
-export type FileEntry = SessionHeader | SessionEntry;
-
 export interface BranchPreview {
   role?: "user" | "assistant";
   text: string;
@@ -294,6 +258,7 @@ export interface BranchPreview {
 
 export type SubagentSessionStatus =
   | "starting"
+  | "queued"
   | "running"
   | "completed"
   | "failed"
@@ -317,9 +282,11 @@ export interface SessionInfo {
   modified: string;
   messageCount: number;
   firstMessage: string;
-  parentSessionId?: string; // source session for a fork, or parent session for a subagent
+  /** True while the sidebar has only header/stat metadata for this session. */
+  detailsPending?: boolean;
+  parentSessionId?: string; // source session for a fork, or parent session for a subagent or side chat
   /** How this session relates to another session. Forks remain top-level in the
-   *  UI; only subagent relations form a visible parent/child tree. */
+   *  UI; subagent and side relations form a visible parent/child tree. */
   relation?:
     | { kind: "fork"; originSessionId?: string }
     | {
@@ -328,7 +295,8 @@ export interface SessionInfo {
         profile: string;
         description: string;
         status: SubagentSessionStatus;
-      };
+      }
+    | { kind: "side"; parentSessionId: string };
   /** Main repo root shared by all worktrees of this cwd (cwd itself for non-git dirs).
    *  Always set by the server; optional because the client builds transient
    *  SessionInfo objects before the first refresh. Fall back to cwd. */
@@ -351,6 +319,8 @@ export interface SessionContext {
   entryIds: string[]; // parallel to messages — the session entry id for each message
   oldestEntryId: string | null;
   hasMore: boolean;
+  /** Turns on the branch before `oldestEntryId`, not loaded (the minimap numbers from it). */
+  turnsBefore: number;
   thinkingLevel: string;
   model: { provider: string; modelId: string } | null;
 }
