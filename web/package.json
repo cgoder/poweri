@@ -5,7 +5,8 @@
   "homepage": "https://github.com/agegr/pi-web#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/agegr/pi-web.git"
+    "url": "git+https://github.com/cgoder/poweri.git",
+    "directory": "web"
   },
   "bugs": {
     "url": "https://github.com/agegr/pi-web/issues"

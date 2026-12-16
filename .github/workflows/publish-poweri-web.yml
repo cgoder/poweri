@@ -24,6 +24,8 @@ on:
 
 permissions:
   contents: read
+  # OIDC token for npm Trusted Publishing (no long-lived NPM_TOKEN secret).
+  id-token: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.run_id }}
@@ -81,14 +83,8 @@ jobs:
         working-directory: web
         run: npm pack --dry-run
 
-      - name: Publish to npm
+      - name: Publish to npm (Trusted Publishing / OIDC)
         working-directory: web
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          if [ -z "$NODE_AUTH_TOKEN" ]; then
-            echo "::error::NPM_TOKEN secret is not configured on this repository"
-            exit 1
-          fi
-          echo "//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}" > ~/.npmrc
-          npm publish --access public
+          NPM_CONFIG_REGISTRY: https://registry.npmjs.org
+        run: npm publish --access public --provenance
