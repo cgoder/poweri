@@ -1,0 +1,52 @@
+# Run the PowerI desktop Rust test suite (desktop/src-tauri/) on the
+# three-platform matrix.
+
+name: Test PowerI desktop (Rust)
+
+on:
+  push:
+    paths:
+      - 'desktop/src-tauri/**'
+      - '.github/workflows/test-poweri-desktop.yml'
+  pull_request:
+    paths:
+      - 'desktop/src-tauri/**'
+      - '.github/workflows/test-poweri-desktop.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Tauri system dependencies (Linux)
+        if: runner.os == 'Linux'
+        timeout-minutes: 10
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev build-essential curl wget file \
+            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './desktop/src-tauri -> target'
+
+      - name: Run Rust tests
+        working-directory: desktop/src-tauri
+        run: cargo test

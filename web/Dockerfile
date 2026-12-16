@@ -1,30 +1,47 @@
-# PowerI-Web 镜像：网关模式 UI 壳（上游 v0.8.8 基底 + 适配层定制，构建上下文=web/）
-# 多阶段：builder 依赖安装 + next build；runtime 只拷产物（.next / public / node_modules / 配置）
-# 构建：docker build -f Dockerfile -t poweri-web:local .
-# 运行：npx next start -H 0.0.0.0 -p 30141（网关模式由 env 配置：POWERI_GATEWAY_URL 存在即启用，无配置时与上游行为一致）
-# 与云端 trial1 镜像对齐：piuser 非 root、PI_OFFLINE=1（禁 pi 自更新外呼）、PI_WEB_HOSTNAME/NO_OPEN
+# syntax=docker/dockerfile:1
+FROM node:22-bookworm-slim AS build
 
-FROM node:24-bookworm-slim AS builder
 WORKDIR /app
+
 COPY package.json package-lock.json ./
-RUN npm ci --no-audit --no-fund
-COPY . .
-RUN npm run build
+# No dependency runs install scripts. node-pty loads its prebuilt linux-x64 and linux-arm64
+# binaries without them, and the root postinstall only fixes macOS binaries.
+RUN npm ci --ignore-scripts
 
-FROM node:24-bookworm-slim
+COPY . .
+ENV NEXT_TELEMETRY_DISABLED=1
+RUN npm run build
+# What the npm package holds, as `files` in package.json: no build cache, no dev dependencies.
+RUN rm -rf .next/cache && find .next -name '*.js.map' -delete && npm prune --omit=dev
+
+FROM node:22-bookworm-slim AS runtime
+ENV NODE_ENV=production \
+    HOME=/home/node \
+    PORT=30141 \
+    PI_WEB_HOSTNAME=0.0.0.0 \
+    PI_WEB_NO_OPEN=1
+
+# git is used by project tools; bash is needed by the agent's shell tool and terminal;
+# openssh-client gives git its ssh transport plus ssh-keygen and ssh-keyscan.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends bash ca-certificates git openssh-client \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /home/node/.pi/agent /home/node/.agents/skills /home/node/pi-cwd \
+    && chown -R node:node /home/node/.pi /home/node/.agents /home/node/pi-cwd
+
+# pi-web's web terminal opens $SHELL
+ENV SHELL=/bin/bash
+
 WORKDIR /app
-RUN useradd --create-home --shell /bin/bash piuser
-ENV NODE_ENV=production
-ENV PI_OFFLINE=1
-ENV PI_WEB_HOSTNAME=0.0.0.0
-ENV PI_WEB_NO_OPEN=1
-COPY --chown=piuser:piuser --from=builder /app/package.json ./
-COPY --chown=piuser:piuser --from=builder /app/node_modules ./node_modules
-COPY --chown=piuser:piuser --from=builder /app/.next ./.next
-COPY --chown=piuser:piuser --from=builder /app/public ./public
-COPY --chown=piuser:piuser --from=builder /app/next.config.ts ./
-COPY --chown=piuser:piuser --from=builder /app/next-env.d.ts ./
-USER piuser
-ENV HOME=/home/piuser
+COPY --from=build --chown=node:node /app/bin ./bin
+COPY --from=build --chown=node:node /app/.next ./.next
+COPY --from=build --chown=node:node /app/node_modules ./node_modules
+COPY --from=build --chown=node:node /app/public ./public
+COPY --from=build --chown=node:node /app/next.config.ts /app/package.json ./
+USER node
+
 EXPOSE 30141
-ENTRYPOINT ["npx", "next", "start", "-H", "0.0.0.0", "-p", "30141"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD ["node", "-e", "fetch(`http://127.0.0.1:${process.env.PORT}`).then(r => process.exit(r.status < 500 ? 0 : 1)).catch(() => process.exit(1))"]
+
+CMD ["node", "bin/pi-web.js"]

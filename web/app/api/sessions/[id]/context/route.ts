@@ -1,26 +1,13 @@
 import { NextResponse } from "next/server";
-import { SessionManager } from "@earendil-works/pi-coding-agent";
-import { resolveSessionPath, buildSessionContext } from "@/lib/session-reader";
-import { getRpcSession } from "@/lib/rpc-manager";
-import { gatewayConfig, gatewayHistoryContext } from "@/lib/gateway-client"; // PowerI 网关模式（ticket 05）
+import { resolveSessionPath, openSessionManager, buildSessionContext } from "@/lib/session-reader";
+import { getLiveRpcSession } from "@/lib/rpc-manager";
+import { attachTranscriptNotices, readSessionTranscriptNotices } from "@/lib/transcript-notices-server";
 
 export async function GET(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
-
-  // ── PowerI 网关模式（ticket 05）：上下文来自网关历史（worker PVC），无本地 entries ──
-  if (gatewayConfig.enabled) {
-    try {
-      const context = await gatewayHistoryContext(id);
-      if (!context) return NextResponse.json({ error: "Session not found" }, { status: 404 });
-      return NextResponse.json({ context });
-    } catch (error) {
-      return NextResponse.json({ error: String(error) }, { status: 500 });
-    }
-  }
-
   const url = new URL(req.url);
   const leafId = url.searchParams.get("leafId") ?? undefined;
   const deferThinking = url.searchParams.has("deferThinking");
@@ -33,25 +20,33 @@ export async function GET(
   const before = url.searchParams.get("before") ?? undefined;
 
   try {
-    const rpc = getRpcSession(id);
-    const liveRpc = rpc?.isAlive() ? rpc : undefined;
+    const liveRpc = getLiveRpcSession(id);
     const filePath = liveRpc ? null : await resolveSessionPath(id);
     if (!liveRpc && !filePath) {
       return NextResponse.json({ error: "Session not found" }, { status: 404 });
     }
 
-    const sm = liveRpc?.inner.sessionManager ?? SessionManager.open(filePath!);
+    const sm = liveRpc?.inner.sessionManager ?? openSessionManager(filePath!);
     // `before` is the oldest entry already on the client; fetch its ancestors
     // only (excludeLeaf) so prepending the page does not duplicate `before`.
-    const context = buildSessionContext(sm.getEntries() as never, before ?? leafId, {
+    const entries = sm.getEntries();
+    // Without a leaf, pi's own, as the full read walks from: the reply names it.
+    const branchLeafId = leafId ?? sm.getLeafId();
+    const transcriptNotices = readSessionTranscriptNotices({
+      entries: entries,
+      cwd: sm.getHeader()?.cwd ?? "",
+      leafId: branchLeafId,
+      models: liveRpc?.inner.modelRuntime,
+    });
+    const context = attachTranscriptNotices(buildSessionContext(entries, before ?? branchLeafId, {
       deferThinking,
       deferToolResultImages,
       tail,
       excludeLeaf: Boolean(before),
       sessionId: id,
-    });
+    }), transcriptNotices);
 
-    return NextResponse.json({ context, tail, before: before ?? null });
+    return NextResponse.json({ context, tail, before: before ?? null, leafId: branchLeafId });
   } catch (error) {
     return NextResponse.json({ error: String(error) }, { status: 500 });
   }

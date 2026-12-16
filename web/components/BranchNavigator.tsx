@@ -22,6 +22,8 @@ interface Props {
   compact?: boolean;
   /** Keep the inline dropdown mounted while another control supplies its trigger */
   hideInlineButton?: boolean;
+  /** The session is running: the tree stays readable but branches cannot be switched */
+  locked?: boolean;
 }
 
 // Find the visible entry IDs on the path from root to activeLeafId.
@@ -44,8 +46,9 @@ export function buildActivePath(nodes: SessionTreeNode[], targetId: string | nul
   return new Set();
 }
 
+// Transcript system messages hold the prompt, not a turn, so they never label a branch.
 function isMessageEntry(entry: SessionEntry): boolean {
-  return entry.type === "message" && "message" in entry;
+  return entry.type === "message" && "message" in entry && entry.message.role !== "system";
 }
 
 // Compress a visible linear chain into the first branching/leaf node.
@@ -82,7 +85,7 @@ export function selectTopLevelBranches(tree: SessionTreeNode[]): SessionTreeNode
 }
 
 function getLabel(entry: SessionEntry): string {
-  if (entry.type === "message" && "message" in entry) {
+  if (entry.type === "message" && isMessageEntry(entry)) {
     const msg = entry.message as { role: string; content: unknown };
     const content = msg.content;
     let text = "";
@@ -94,7 +97,9 @@ function getLabel(entry: SessionEntry): string {
         .map((b) => b.text)
         .join(" ");
     }
-    if (text.length > 40) text = text.slice(0, 40) + "…";
+    // Cut by code points: a cut through an emoji would show half of it.
+    const points = Array.from(text);
+    if (points.length > 40) text = points.slice(0, 40).join("") + "…";
     if (text) return text;
     if (msg.role === "assistant") return "[assistant]";
   }
@@ -121,7 +126,8 @@ interface TreeNodeProps {
   depth: number;
   isLast: boolean;
   parentLines: boolean[]; // whether ancestor at each depth has more siblings after
-  onSelect: (id: string) => void;
+  /** Absent while switching is locked */
+  onSelect?: (id: string) => void;
 }
 
 function TreeNodeView({ node, activePathIds, depth, isLast, parentLines, onSelect }: TreeNodeProps) {
@@ -143,9 +149,9 @@ function TreeNodeView({ node, activePathIds, depth, isLast, parentLines, onSelec
           display: "flex",
           alignItems: "center",
           height: 24,
-          cursor: "pointer",
+          cursor: onSelect ? "pointer" : "default",
         }}
-        onClick={() => onSelect(rep.entry.id)}
+        onClick={onSelect ? () => onSelect(rep.entry.id) : undefined}
       >
         {/* Indent guide lines */}
         {parentLines.map((hasLine, i) => (
@@ -253,7 +259,7 @@ function TreeNodeView({ node, activePathIds, depth, isLast, parentLines, onSelec
   );
 }
 
-export function BranchNavigator({ tree, activeLeafId, onLeafChange, inline, containerRef, open: openProp, onToggle, hasSession, compact, hideInlineButton }: Props) {
+export function BranchNavigator({ tree, activeLeafId, onLeafChange, inline, containerRef, open: openProp, onToggle, hasSession, compact, hideInlineButton, locked = false }: Props) {
   const { t } = useI18n();
   const [openInternal, setOpenInternal] = useState(false);
   const open = openProp !== undefined ? openProp : openInternal;
@@ -282,6 +288,13 @@ export function BranchNavigator({ tree, activeLeafId, onLeafChange, inline, cont
   const handleSelect = useCallback((id: string) => {
     onLeafChange(id);
   }, [onLeafChange]);
+  const selectBranch = locked ? undefined : handleSelect;
+
+  const lockedNotice = locked && (
+    <div style={{ padding: "2px 0 4px", fontSize: 11, color: "var(--text-dim)", fontStyle: "italic" }}>
+      {t("i18n.branchesLockedWhileRunning")}
+    </div>
+  );
 
   const noBranchReason = !hasSession
     ? t("i18n.noActiveSession")
@@ -328,7 +341,6 @@ export function BranchNavigator({ tree, activeLeafId, onLeafChange, inline, cont
             color: open ? "var(--text)" : "var(--text-muted)",
             fontSize: 11,
             whiteSpace: "nowrap",
-            transition: "color 0.1s, background 0.1s",
           }}
           onMouseEnter={(e) => { e.currentTarget.style.color = "var(--text)"; }}
           onMouseLeave={(e) => { e.currentTarget.style.color = open ? "var(--text)" : "var(--text-muted)"; }}
@@ -351,6 +363,7 @@ export function BranchNavigator({ tree, activeLeafId, onLeafChange, inline, cont
           }}>
             {hasContent ? (
               <div style={{ padding: "4px 12px 8px 12px", maxHeight: 260, overflowY: "auto" }}>
+                {lockedNotice}
                 {topLevel.map((child, idx) => (
                   <TreeNodeView
                     key={child.entry.id}
@@ -359,7 +372,7 @@ export function BranchNavigator({ tree, activeLeafId, onLeafChange, inline, cont
                     depth={0}
                     isLast={idx === topLevel.length - 1}
                     parentLines={[]}
-                    onSelect={handleSelect}
+                    onSelect={selectBranch}
                   />
                 ))}
               </div>
@@ -400,7 +413,7 @@ export function BranchNavigator({ tree, activeLeafId, onLeafChange, inline, cont
 
       {/* Tree panel - overlay */}
       {open && (
-        <div style={{
+        <div className="motion-open-down" style={{
           position: "absolute",
           top: "100%",
           left: 0,
@@ -412,6 +425,7 @@ export function BranchNavigator({ tree, activeLeafId, onLeafChange, inline, cont
         }}>
           {hasContent ? (
             <div style={{ padding: "4px 12px 8px 12px", maxHeight: 260, overflowY: "auto" }}>
+              {lockedNotice}
               {topLevel.map((child, idx) => (
                 <TreeNodeView
                   key={child.entry.id}
@@ -420,7 +434,7 @@ export function BranchNavigator({ tree, activeLeafId, onLeafChange, inline, cont
                   depth={0}
                   isLast={idx === topLevel.length - 1}
                   parentLines={[]}
-                  onSelect={handleSelect}
+                  onSelect={selectBranch}
                 />
               ))}
             </div>
