@@ -1,0 +1,94 @@
+# Publish the PowerI web package (@poweri/poweri-web) to npm.
+#
+# Built from `web/` (clean upstream agegr/pi-web + PowerI branding overlay),
+# published as a prebuilt bundle (`bin/` + `.next/` + `public/` + config files).
+# The Tauri desktop shell installs `@poweri/poweri-web@latest` on first launch
+# and during in-app upgrades.
+#
+# Events:
+#   - push of `poweri-web-v*` tag: publish web npm package only (tag version
+#     must match web/package.json version).
+#   - push of `poweri-v*` tag: joint release (builds desktop AND publishes npm;
+#     both versions must match the tag).
+#   - workflow_dispatch: publish the selected branch's current web/package.json
+#     version immediately.
+
+name: Publish PowerI web (npm)
+
+on:
+  push:
+    tags:
+      - poweri-web-v*
+      - poweri-v*
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.run_id }}
+  cancel-in-progress: false
+
+env:
+  PRIMARY_NODE_VERSION: '24'
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.PRIMARY_NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Check version matches tag (tag pushes only)
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          TAG="${GITHUB_REF_NAME#poweri-web-v}"
+          TAG="${TAG#poweri-v}"
+          PKG=$(node -p "require('./web/package.json').version")
+          if [ "$TAG" != "$PKG" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match web/package.json version $PKG"
+            exit 1
+          fi
+
+      - name: Verify PowerI branding overlay is applied
+        run: node scripts/apply-branding.mjs
+
+      - name: Install web dependencies
+        working-directory: web
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: Run shell unit tests
+        working-directory: desktop
+        timeout-minutes: 10
+        run: npm run shell:test
+
+      - name: Build production bundle (.next)
+        working-directory: web
+        run: npm run build
+
+      - name: Inspect package contents
+        working-directory: web
+        run: npm pack --dry-run
+
+      - name: Publish to npm
+        working-directory: web
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -z "$NODE_AUTH_TOKEN" ]; then
+            echo "::error::NPM_TOKEN secret is not configured on this repository"
+            exit 1
+          fi
+          echo "//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}" > ~/.npmrc
+          npm publish --access public
