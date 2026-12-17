@@ -45,6 +45,19 @@
   margin-left: 0;
 }
 
+/* 新会话首页版本号旁的更新标识（NewSessionUpdateBadge）：复用上游
+   .new-session-update 的 hover/focus 盒，仅补 button 元素的默认样式重置。 */
+button.new-session-update {
+  border: none;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+button.new-session-update:disabled {
+  cursor: default;
+}
+
 @media (max-width: 640px) {
   .new-session-logo {
     width: clamp(56px, 16vmin, 96px);

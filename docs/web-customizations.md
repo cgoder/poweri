@@ -28,7 +28,7 @@
 | 文件 | 改动 | 风险 |
 |---|---|---|
 | `web/components/AppShell.tsx` | 应用更新 UI：侧栏设置按钮增加更新圆点与 title，挂载 useAppUpdate 守护实例（4s 空闲首查） | 中 |
-| `web/components/ChatWindow.tsx` | 移除上游 NewSessionUpdateLink（查询 @agegr/pi-web，PowerI 下数据不对）；版本更新统一收敛到 设置 → 通用 →「版本与更新」 | 中 |
+| `web/components/ChatWindow.tsx` | 移除上游 NewSessionUpdateLink（查询 @agegr/pi-web，PowerI 下数据不对）；新会话首页版本号旁挂载 NewSessionUpdateBadge（有新版显示 ↑ vX，点击走与设置页相同的 upgrade 状态机），版本更新统一收敛到 设置 → 通用 →「版本与… | 中 |
 | `web/components/SettingsPanel.tsx` | 常规设置末尾挂载 VersionUpdateSection（版本与更新）；常规 tab 增加应用更新圆点与 title | 中 |
 
 ### 品牌/PWA（11）：品牌与 PWA 形态：图标、离线页、视口变量
@@ -49,9 +49,9 @@
 | `web/public/icons/icon-512.png` | 由 branding/public/icons/icon-512.png 覆盖为 PowerI 品牌图标 | 低 |
 | `web/public/offline.html` | 由 branding/public/offline.html 覆盖为 PowerI 离线页 | 低 |
 
-## 独立新增文件（11 条，零冲突）
+## 独立新增文件（12 条，零冲突）
 
-- **poweri/ 产品层**（8）：`poweri/components/AppUpdateDot.tsx`、`poweri/components/VersionUpdateSection.tsx`、`poweri/hooks/useAppUpdate.ts`、`poweri/hooks/useAppUpdateBadge.ts`、`poweri/lib/app-update-badge.test.mjs`、`poweri/lib/app-update-badge.ts`、`poweri/lib/i18n.ts`、`poweri/lib/poweri-bridge.ts`
+- **poweri/ 产品层**（9）：`poweri/components/AppUpdateDot.tsx`、`poweri/components/NewSessionUpdateBadge.tsx`、`poweri/components/VersionUpdateSection.tsx`、`poweri/hooks/useAppUpdate.ts`、`poweri/hooks/useAppUpdateBadge.ts`、`poweri/lib/app-update-badge.test.mjs`、`poweri/lib/app-update-badge.ts`、`poweri/lib/i18n.ts` …（完整列表见 JSON）
 - **app/api/ 新增 API**（1）：`app/api/web-update/route.ts`
 - **其它**（2）：`app/poweri-brand.css`、`public/icons/power-bot-brand-default.svg`
 

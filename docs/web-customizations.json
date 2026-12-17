@@ -12,6 +12,7 @@
         "app/api/web-update/route.ts",
         "app/poweri-brand.css",
         "poweri/components/AppUpdateDot.tsx",
+        "poweri/components/NewSessionUpdateBadge.tsx",
         "poweri/components/VersionUpdateSection.tsx",
         "poweri/hooks/useAppUpdate.ts",
         "poweri/hooks/useAppUpdateBadge.ts",
@@ -73,7 +74,7 @@
         {
           "file": "components/ChatWindow.tsx",
           "category": "poweri-product",
-          "reason": "移除上游 NewSessionUpdateLink（查询 @agegr/pi-web，PowerI 下数据不对）；版本更新统一收敛到 设置 → 通用 →「版本与更新」",
+          "reason": "移除上游 NewSessionUpdateLink（查询 @agegr/pi-web，PowerI 下数据不对）；新会话首页版本号旁挂载 NewSessionUpdateBadge（有新版显示 ↑ vX，点击走与设置页相同的 upgrade 状态机），版本更新统一收敛到 设置 → 通用 →「版本与更新」",
           "risk": "medium"
         },
         {
