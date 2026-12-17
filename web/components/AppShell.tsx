@@ -19,6 +19,8 @@ import { isAudioPath, isVideoPath } from "@/lib/file-types";
 import { dropDeletedFileTabs, movedFilePath, openFileTab, retargetFileTabId, retargetFileTabs, saveFileViewerState, saveParkedFileViewerState, switchFileWorkspace, updateKeptFileTabIds, type ParkedFileWorkspace } from "./file-tab-state";
 import { dropFileDrafts, endFileDraft, hasUnsavedFileDraft, moveFileDrafts } from "@/lib/file-drafts";
 import { SettingsSectionIcon } from "./SettingsSectionIcon";
+import { AppUpdateDot, useAppUpdateTitle } from "@/poweri/components/AppUpdateDot";
+import { useAppUpdate } from "@/poweri/hooks/useAppUpdate";
 import type { ProjectTrustFailure } from "./ProjectTrustDialog";
 import { BranchNavigator, hasSessionBranches } from "./BranchNavigator";
 import { AgentMiniStrip } from "./AgentMiniStrip";
@@ -137,6 +139,11 @@ export function AppShell() {
   // Restore fonts even when Settings and the chat composer have not been opened.
   useFontPreferences();
   const { locale, t: translate } = useI18n();
+  // 应用本体更新守护实例：设置面板未打开时也要能示意「有新版」（圆点数据源）。
+  // 空闲 4s 后首查（避开启动高峰）；壳模式命中 Rust 12h 缓存（启动时壳已预热）/
+  // 浏览器模式命中服务端 12h 缓存，零网络。
+  useAppUpdate({ autoCheckDelayMs: 4000 });
+  const appUpdateTitle = useAppUpdateTitle();
   const isMobile = useIsMobile();
   const isNarrowMobile = useIsNarrowMobile();
   useViewportHeight();
@@ -1847,7 +1854,7 @@ export function AppShell() {
             setSettingsOpenAtHome(true);
             setSettingsSection(getLastSettingsSection(projectTrustCwd));
           }}
-          title={translate("common.settings")}
+          title={appUpdateTitle || translate("common.settings")}
           aria-label={translate("common.settings")}
           style={{
             flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
@@ -1860,6 +1867,8 @@ export function AppShell() {
         >
           <SettingsSectionIcon section="general" size={14} strokeWidth={2} />
           <span>{translate("common.settings")}</span>
+          {/* 应用本体有新版：圆点示意（与设置面板常规 tab 同数据源） */}
+          <AppUpdateDot />
         </button>
       </div>
     </>

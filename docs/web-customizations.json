@@ -9,7 +9,16 @@
         "subtreeSplit": "a2d252698c34400704c9bc3bb624ee6025475ed2"
       },
       "independent": [
-        "app/poweri-brand.css"
+        "app/api/web-update/route.ts",
+        "app/poweri-brand.css",
+        "poweri/components/AppUpdateDot.tsx",
+        "poweri/components/VersionUpdateSection.tsx",
+        "poweri/hooks/useAppUpdate.ts",
+        "poweri/hooks/useAppUpdateBadge.ts",
+        "poweri/lib/app-update-badge.test.mjs",
+        "poweri/lib/app-update-badge.ts",
+        "poweri/lib/i18n.ts",
+        "poweri/lib/poweri-bridge.ts"
       ],
       "intrusions": [
         {
@@ -45,8 +54,26 @@
         {
           "file": "package.json",
           "category": "branding",
-          "reason": "包名由 @agegr/pi-web 替换为 @poweri/poweri-web，供 Tauri 壳更新检查与安装",
+          "reason": "包名由 @agegr/pi-web 替换为 @poweri/poweri-web，供 Tauri 壳更新检查与安装；test 脚本纳入 poweri/**/*.test.mjs",
           "risk": "low"
+        },
+        {
+          "file": "components/SettingsPanel.tsx",
+          "category": "poweri-product",
+          "reason": "常规设置末尾挂载 VersionUpdateSection（版本与更新）；常规 tab 增加应用更新圆点与 title",
+          "risk": "medium"
+        },
+        {
+          "file": "components/AppShell.tsx",
+          "category": "poweri-product",
+          "reason": "应用更新 UI：侧栏设置按钮增加更新圆点与 title，挂载 useAppUpdate 守护实例（4s 空闲首查）",
+          "risk": "medium"
+        },
+        {
+          "file": "components/ChatWindow.tsx",
+          "category": "poweri-product",
+          "reason": "移除上游 NewSessionUpdateLink（查询 @agegr/pi-web，PowerI 下数据不对）；版本更新统一收敛到 设置 → 通用 →「版本与更新」",
+          "risk": "medium"
         },
         {
           "file": "public/icons/apple-touch-icon.png",

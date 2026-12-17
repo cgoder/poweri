@@ -41,6 +41,8 @@ import { ConfigButton, ConfigDetailNavigationContext, ConfigSwitch, type ConfigD
 import { FontSettings } from "./FontSettings";
 import { HttpProxyForm } from "./HttpProxyForm";
 import { SettingsSectionIcon } from "./SettingsSectionIcon";
+import { VersionUpdateSection } from "@/poweri/components/VersionUpdateSection";
+import { AppUpdateDot, useAppUpdateTitle } from "@/poweri/components/AppUpdateDot";
 import { readJsonOrThrow } from "@/lib/fetch-json";
 import { errorMessage } from "@/lib/errors";
 
@@ -608,6 +610,9 @@ function GeneralSettings({ sessionId, onSessionReloaded, quoteSelectionEnabled, 
           {logoutError && <p role="alert" className="settings-general-error">{logoutError}</p>}
         </section>
       )}
+
+      {/* 版本与更新（行内版本行 + 手动检查），详见 poweri/components/VersionUpdateSection.tsx */}
+      <VersionUpdateSection />
     </div>
   );
 }
@@ -709,6 +714,8 @@ export function SettingsPanel({
   onProjectTrustChanged,
 }: Props) {
   const { t } = useI18n();
+  // 应用本体更新（poweri-web）：入口圆点/常规 tab 圆点与 title 共用一份数据源
+  const appUpdateTitle = useAppUpdateTitle();
   const [section, setSection] = useState<SettingsSection>(initialSection);
   const [mountedSections, setMountedSections] = useState<ReadonlySet<SettingsSection>>(
     () => new Set([section]),
@@ -856,18 +863,27 @@ export function SettingsPanel({
             {sections.map((item) => {
               const selected = section === item.id;
               const disabled = item.requiresProject && !cwd;
+              // 常规 tab：应用本体有新版时加圆点示意（与侧栏设置按钮同数据源）
+              const generalAppUpdate = item.id === "general" && appUpdateTitle != null;
               return (
                 <button
                   key={item.id}
                   type="button"
                   className="settings-section-tab"
                   disabled={disabled}
-                  title={disabled ? t("settings.projectRequired") : item.label}
+                  title={
+                    disabled
+                      ? t("settings.projectRequired")
+                      : generalAppUpdate
+                        ? appUpdateTitle!
+                        : item.label
+                  }
                   aria-current={selected ? "page" : undefined}
                   onClick={() => activateSection(item.id)}
                 >
                   <SettingsSectionIcon section={item.id} />
                   <span>{item.label}</span>
+                  {!disabled && item.id === "general" && <AppUpdateDot />}
                 </button>
               );
             })}
