@@ -1,6 +1,6 @@
 {
   "name": "@poweri/poweri-web",
-  "version": "0.22.2",
+  "version": "0.22.3",
   "description": "Web UI for the pi coding agent",
   "homepage": "https://github.com/agegr/pi-web#readme",
   "repository": {
