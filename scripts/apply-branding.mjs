@@ -74,10 +74,15 @@ const layoutChanged = patchFile("app/layout.tsx", (content) => {
 
 // 5. Patch web/components/AppShell.tsx window title ("Pi Web" → "PowerI")
 const shellChanged = patchFile("components/AppShell.tsx", (content) => {
-  return content.replace(
-    'const windowTitle = activeCwdName ? `${activeCwdName} - Pi Web` : "Pi Web";',
-    'const windowTitle = activeCwdName ? `${activeCwdName} - PowerI` : "PowerI";',
-  );
+  return content
+    .replace(
+      'const windowTitle = activeCwdName ? `${activeCwdName} - Pi Web` : "Pi Web";',
+      'const windowTitle = activeCwdName ? `${activeCwdName} - PowerI` : "PowerI";',
+    )
+    .replace(
+      '<div ref={topBarRef} style={{ flexShrink: 0, background: "var(--bg-panel)" }}>',
+      '<div ref={topBarRef} style={{ flexShrink: 0, background: "var(--bg)" }}>',
+    );
 });
 
 // 6. Patch web/components/ChatWindow.tsx hero brand name & crisp logo intrinsic size

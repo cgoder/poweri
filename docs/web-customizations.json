@@ -43,7 +43,7 @@
         {
           "file": "components/AppShell.tsx",
           "category": "branding",
-          "reason": "应用壳顶栏与侧栏标题由 Pi Web 替换为 PowerI",
+          "reason": "应用壳顶栏与侧栏标题由 Pi Web 替换为 PowerI；顶栏背景改用 var(--bg) 与内容区同色",
           "risk": "low"
         },
         {

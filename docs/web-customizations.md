@@ -41,7 +41,7 @@
 | `web/app/globals.css` | 末尾追加 @import "./poweri-brand.css"; 引入居中 PowerI 首页 hero 品牌样式 | 低 |
 | `web/app/layout.tsx` | 站点 title 与 appleWebApp.title 由 Pi Web 替换为 PowerI | 低 |
 | `web/app/login/page.tsx` | 登录页 logo 换成动态 SVG 品牌图标 | 低 |
-| `web/components/AppShell.tsx` | 应用壳顶栏与侧栏标题由 Pi Web 替换为 PowerI | 低 |
+| `web/components/AppShell.tsx` | 应用壳顶栏与侧栏标题由 Pi Web 替换为 PowerI；顶栏背景改用 var(--bg) 与内容区同色 | 低 |
 | `web/components/ChatWindow.tsx` | 首页 hero 标题由 Pi Web 替换为 PowerI，logo 换成动态 SVG 品牌图标（128x128 居中展示） | 低 |
 | `web/package.json` | 包名由 @agegr/pi-web 替换为 @poweri/poweri-web，供 Tauri 壳更新检查与安装；test 脚本纳入 poweri/**/*.test.mjs | 低 |
 | `web/public/icons/apple-touch-icon.png` | 由 branding/public/icons/apple-touch-icon.png 覆盖为 PowerI 品牌图标 | 低 |
