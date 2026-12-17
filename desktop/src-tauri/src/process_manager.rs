@@ -86,7 +86,7 @@ pub(crate) fn web_source() -> WebSource {
         WebSource::Override
     } else if crate::installer::installed_web_bin().is_some() {
         WebSource::Cached
-    } else if crate::env_detection::system_web_bin().is_some() {
+    } else if system_poweri_web_bin().is_some() {
         WebSource::System
     } else {
         WebSource::Missing
@@ -166,17 +166,36 @@ fn version_from_bin(bin: &Path) -> Option<String> {
     None
 }
 
+/// System-wide pi-web that is actually the PowerI package
+/// (`@poweri/poweri-web`). A global upstream `pi-web` (`@agegr/pi-web`)
+/// shares the bin name but is a different package: launching it leaves the
+/// version unreadable (`unknown`) and breaks update comparison, so treat it
+/// as not installed and let `web_launch_command` fetch the managed copy.
+fn system_poweri_web_bin() -> Option<PathBuf> {
+    crate::env_detection::system_web_bin().filter(|bin| version_from_bin(bin).is_some())
+}
+
 /// The bin path this build will actually run, without triggering a
-/// download: `POWERI_WEB_BIN` > system PATH > fixed install dir.
+/// download: `POWERI_WEB_BIN` > fixed install dir > system PATH.
+/// Must mirror `web_source` / `web_launch_command`: a cached copy wins over
+/// a system install so an in-app upgrade is what the version chip reports.
 fn resolved_web_bin() -> Option<PathBuf> {
-    if let Ok(bin) = std::env::var("POWERI_WEB_BIN") {
-        return Some(PathBuf::from(bin));
-    }
+    let override_bin = std::env::var("POWERI_WEB_BIN").ok().map(PathBuf::from);
     #[cfg(not(debug_assertions))]
     let cached = crate::installer::installed_web_bin();
     #[cfg(debug_assertions)]
     let cached: Option<PathBuf> = None;
-    crate::env_detection::system_web_bin().or(cached)
+    pick_web_bin(override_bin, cached, system_poweri_web_bin)
+}
+
+/// Resolve in the same order as `web_source` / `web_launch_command` without
+/// probing the system when an override or cached copy already wins.
+fn pick_web_bin(
+    override_bin: Option<PathBuf>,
+    cached: Option<PathBuf>,
+    system: impl FnOnce() -> Option<PathBuf>,
+) -> Option<PathBuf> {
+    override_bin.or(cached).or_else(system)
 }
 
 /// Launch a system-wide pi-web with its own Node environment. npm global
@@ -237,7 +256,7 @@ fn web_launch_command(app: &AppHandle, node: &Path) -> Result<Command, String> {
         c.args(pi_web_launch_args());
         return Ok(c);
     }
-    if let Some(bin) = crate::env_detection::system_web_bin() {
+    if let Some(bin) = system_poweri_web_bin() {
         crate::logger::log_line(&format!("web source: system ({})", bin.display()));
         #[cfg(unix)]
         let mut c = system_web_command(&bin);
@@ -260,6 +279,26 @@ fn web_launch_command(app: &AppHandle, node: &Path) -> Result<Command, String> {
     let mut c = crate::env_detection::base_launcher(bin);
     c.args(pi_web_launch_args());
     Ok(c)
+}
+
+/// Origins of the shell webview that embeds pi-web in an iframe. Tauri
+/// serves the bundled frontend from `tauri://localhost` on macOS/Linux and
+/// `http://tauri.localhost` (or https) on Windows/Android; `tauri dev` uses
+/// `http://localhost:1420`. pi-web 0.22+ sends `frame-ancestors 'self'` +
+/// `X-Frame-Options: SAMEORIGIN` on pages, which blocks this cross-origin
+/// iframe and leaves the shell on a blank white frame unless the shell's
+/// origins are passed through `PI_WEB_FRAME_ANCESTORS`.
+const SHELL_FRAME_ANCESTORS: &str =
+    "tauri://localhost,http://tauri.localhost,https://tauri.localhost,http://localhost:1420,http://127.0.0.1:1420";
+
+/// Value for `PI_WEB_FRAME_ANCESTORS`: keep any user-provided origins and
+/// append the shell's own so the embedded UI is always allowed to load.
+#[cfg_attr(debug_assertions, allow(dead_code))]
+fn frame_ancestors_value(existing: Option<&str>) -> String {
+    match existing.map(str::trim).filter(|v| !v.is_empty()) {
+        Some(v) => format!("{v},{SHELL_FRAME_ANCESTORS}"),
+        None => SHELL_FRAME_ANCESTORS.to_string(),
+    }
 }
 
 /// Common arguments appended to every pi-web launch: suppress the browser
@@ -420,6 +459,12 @@ pub(crate) fn start_internal(app: &AppHandle) -> Result<Status, String> {
         // Silence upstream @agegr/pi-web version banner so PowerI shell owns
         // update monitoring and in-app upgrades without patching upstream code.
         cmd.env("PI_WEB_SKIP_VERSION_CHECK", "1");
+        // Let the shell's cross-origin iframe load pi-web 0.22+ pages.
+        let existing_ancestors = std::env::var("PI_WEB_FRAME_ANCESTORS").ok();
+        cmd.env(
+            "PI_WEB_FRAME_ANCESTORS",
+            frame_ancestors_value(existing_ancestors.as_deref()),
+        );
         cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
         #[cfg(unix)]
         {
@@ -523,6 +568,19 @@ pub(crate) fn start_internal(app: &AppHandle) -> Result<Status, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn frame_ancestors_value_keeps_existing_and_adds_shell_origins() {
+        let value = frame_ancestors_value(None);
+        assert!(value.contains("tauri://localhost"));
+        assert!(value.contains("http://tauri.localhost"));
+        assert!(value.contains("http://localhost:1420"));
+        assert_eq!(frame_ancestors_value(Some("  ")), SHELL_FRAME_ANCESTORS);
+        assert_eq!(
+            frame_ancestors_value(Some("https://portal.example")),
+            format!("https://portal.example,{SHELL_FRAME_ANCESTORS}")
+        );
+    }
 
     #[test]
     fn web_source_as_str_matches_expected_labels() {
@@ -648,6 +706,39 @@ mod tests {
         assert_eq!(version_from_bin(&bin).as_deref(), Some("9.9.9"));
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn version_from_bin_ignores_other_package_names() {
+        let dir = temp_dir("verbin-other");
+        let pkg = dir.join("node_modules").join("@agegr").join("pi-web");
+        let bin = pkg.join("bin").join("pi-web.js");
+        std::fs::create_dir_all(bin.parent().unwrap()).unwrap();
+        std::fs::write(&bin, "#!/usr/bin/env node\n").unwrap();
+        std::fs::write(
+            pkg.join("package.json"),
+            r#"{"name":"@agegr/pi-web","version":"0.22.2"}"#,
+        )
+        .unwrap();
+
+        assert_eq!(version_from_bin(&bin), None);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn pick_web_bin_prefers_override_then_cached_then_system() {
+        let p = |s: &str| Some(PathBuf::from(s));
+        assert_eq!(
+            pick_web_bin(p("/override"), p("/cached"), || panic!("system probed")),
+            p("/override")
+        );
+        assert_eq!(
+            pick_web_bin(None, p("/cached"), || panic!("system probed")),
+            p("/cached")
+        );
+        assert_eq!(pick_web_bin(None, None, || p("/system")), p("/system"));
+        assert_eq!(pick_web_bin(None, None, || None), None);
     }
 
     #[test]

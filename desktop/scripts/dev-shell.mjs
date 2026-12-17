@@ -2,8 +2,9 @@
 "use strict";
 
 // `npm run desktop:dev` — Tauri's beforeDevCommand inside `desktop/`.
-// Launches `../web` Next.js dev server (port 9527, PI_WEB_SKIP_VERSION_CHECK=1)
-// and the desktop shell Vite dev server (port 1420) together.
+// Launches `../web` Next.js dev server (port 9527, PI_WEB_SKIP_VERSION_CHECK=1,
+// PI_WEB_FRAME_ANCESTORS allowing the Vite shell iframe) and the desktop shell
+// Vite dev server (port 1420) together.
 
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -54,5 +55,9 @@ process.on("SIGTERM", shutdown);
 
 run("next dev", webRoot, nextBin, ["dev", "-H", "127.0.0.1", "-p", "9527"], {
   PI_WEB_SKIP_VERSION_CHECK: "1",
+  // pi-web 0.22+ sends frame-ancestors 'self' / X-Frame-Options: SAMEORIGIN on
+  // pages; the shell embeds it in a cross-origin iframe, so name its origins.
+  PI_WEB_FRAME_ANCESTORS:
+    "http://localhost:1420,http://127.0.0.1:1420,tauri://localhost,http://tauri.localhost,https://tauri.localhost",
 });
 run("vite", desktopRoot, viteBin, ["--config", path.join(desktopRoot, "vite.config.ts")]);

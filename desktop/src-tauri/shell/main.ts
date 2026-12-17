@@ -962,6 +962,7 @@ async function runShellUpgrade(): Promise<void> {
       machine.event({ type: "upgrade-finished", version: r.version ?? "" });
       gearUpdateDot.classList.add("hidden");
       btnUpgradePoweri.classList.add("hidden");
+      if (r.version && r.version !== "unknown") aboutWebVer.textContent = "v" + r.version;
       showUpdateStatus(r.message ?? "升级完成，下次启动生效", "ok");
     } else {
       machine.event({ type: "upgrade-failed", message: r.message ?? "升级失败" });

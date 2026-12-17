@@ -7,9 +7,7 @@
 //! and `tauri::generate_handler![crate::commands::...]` in main.rs
 //! references them by path.
 
-use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -97,12 +95,6 @@ static UPDATE_CACHE: Mutex<Option<CachedUpdate>> = Mutex::new(None);
 /// offline at boot cannot silence the banner for the whole session.
 const UPDATE_OK_TTL: Duration = Duration::from_secs(12 * 60 * 60);
 const UPDATE_FAIL_TTL: Duration = Duration::from_secs(60);
-
-/// Upper bound on one `npm view`. npm's own flags cap only the network fetch;
-/// this caps the *process*, so a hung npm (broken proxy, credential prompt)
-/// can never park a blocking thread for the app's whole session — the shell's
-/// badge has no timeout of its own.
-const VERSION_CHECK_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// Lock poison is never fatal: the payload is a cache, so recovering the inner
 /// value (or overwriting it) is always safe.
@@ -267,12 +259,32 @@ pub(crate) async fn upgrade_poweri(app: AppHandle) -> Result<UpgradeResult, Stri
             "server:stdout",
             format!("$ npm install --prefix {prefix} {}@latest", crate::installer::PACKAGE_NAME),
         );
+        // Prefer the configured registry (usually a domestic mirror). Only
+        // when it lags npmjs do we fetch the @poweri package from npmjs;
+        // dependencies keep using the mirror.
+        let versions = crate::installer::latest_versions();
+        let official_scope = versions.prefer_official_scope();
+        if official_scope {
+            log_line(&format!(
+                "upgrade: configured registry latest={} < npmjs latest={} — using npmjs for @poweri scope only",
+                if versions.mirror.is_empty() {
+                    "unavailable"
+                } else {
+                    &versions.mirror
+                },
+                versions.official
+            ));
+        }
         let mut upgrade_args: Vec<String> = vec![
             "install".to_string(),
             "--prefix".to_string(),
             prefix.to_string(),
         ];
         upgrade_args.extend(crate::installer::NPM_COMMON.iter().map(|s| s.to_string()));
+        if official_scope {
+            upgrade_args.push(crate::installer::PACKAGE_REGISTRY_ARG.to_string());
+            upgrade_args.push(crate::installer::REPLACE_REGISTRY_HOST_ARG.to_string());
+        }
         upgrade_args.push(format!("{}@latest", crate::installer::PACKAGE_NAME));
         match crate::installer::run_npm(&app, &node, &upgrade_args, crate::installer::INSTALL_TIMEOUT) {
             Ok(()) => {}
@@ -405,79 +417,14 @@ pub(crate) async fn check_update(force: Option<bool>) -> UpdateInfo {
     info
 }
 
-/// Resolve the latest published `@poweri/poweri-web` version via `npm view`,
-/// or `""` on any failure (missing node/npm, network, parse, timeout). Blocking
-/// — call it off the main thread.
+/// Resolve the latest published `@poweri/poweri-web` version from the higher
+/// of the configured registry (usually a domestic mirror) and npmjs. The
+/// configured mirror is preferred for installs, but a lagging mirror must not
+/// hide a release already published to npmjs. Returns `""` when both probes
+/// fail.
 #[cfg(not(debug_assertions))]
 fn fetch_latest_version() -> String {
-    let Ok((_, node)) = crate::env_detection::check_node_requirement() else {
-        return String::new();
-    };
-    let Some(npm) = crate::installer::npm_bin(&node) else {
-        return String::new();
-    };
-    let mut cmd = crate::env_detection::launcher(&npm.to_string_lossy(), node.parent());
-    #[cfg(windows)]
-    crate::env_detection::hide_console(&mut cmd);
-    cmd.args([
-        "view",
-        crate::installer::PACKAGE_NAME,
-        "version",
-        "--json",
-        "--loglevel=error",
-        "--fetch-timeout=8000",
-        "--fetch-retries=1",
-    ]);
-    cmd.stdout(Stdio::piped()).stderr(Stdio::null());
-    let mut child = match cmd.spawn() {
-        Ok(c) => c,
-        Err(e) => {
-            log_line(&format!("check_update: failed to spawn npm view: {e}"));
-            return String::new();
-        }
-    };
-    // Polling until exit without draining stdout is safe here: `--json` for a
-    // single field is one short line, so the pipe can never fill and deadlock.
-    let deadline = Instant::now() + VERSION_CHECK_TIMEOUT;
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) if status.success() => break,
-            // A non-zero exit must be logged: an empty probe result silently
-            // disables the update badge, and without this line the log gives
-            // no clue why (npm error text goes to our nulled stderr).
-            Ok(Some(status)) => {
-                log_line(&format!(
-                    "check_update: npm view exited with {:?} — update badge disabled this round",
-                    status.code()
-                ));
-                return String::new();
-            }
-            Ok(None) => {
-                if Instant::now() >= deadline {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    log_line("check_update: npm view timed out");
-                    return String::new();
-                }
-                std::thread::sleep(Duration::from_millis(50));
-            }
-            Err(e) => {
-                log_line(&format!("check_update: npm view wait failed: {e}"));
-                let _ = child.kill();
-                let _ = child.wait();
-                return String::new();
-            }
-        }
-    }
-    let mut out = String::new();
-    if let Some(mut stdout) = child.stdout.take() {
-        if stdout.read_to_string(&mut out).is_err() {
-            log_line("check_update: failed to read npm view stdout");
-            return String::new();
-        }
-    }
-    // `--json` wraps the version in quotes: `"0.1.14"`.
-    out.trim().trim_matches('"').to_string()
+    crate::installer::latest_versions().best()
 }
 
 /// Resolve the working directory the shell should open pi-web with on a

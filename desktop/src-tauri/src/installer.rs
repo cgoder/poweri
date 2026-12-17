@@ -6,6 +6,8 @@
 use std::io::BufRead;
 #[cfg(not(debug_assertions))]
 use std::io::BufReader;
+#[cfg(not(debug_assertions))]
+use std::io::Read;
 #[cfg(all(unix, not(debug_assertions)))]
 use std::os::unix::process::CommandExt;
 // Path/PathBuf/Command are used by the post-install health check, which is
@@ -48,7 +50,7 @@ pub(crate) const INSTALL_TIMEOUT: Duration = Duration::from_secs(300);
 /// runtime.
 ///
 /// Kept compilable under debug builds (like `INSTALL_TIMEOUT`) so
-/// `build_npm_args` — which embeds it — can be unit-tested by `cargo test`.
+/// `build_npm_args_for` — which embeds it — can be unit-tested by `cargo test`.
 #[cfg_attr(debug_assertions, allow(dead_code))]
 pub(crate) const NPM_COMMON: &[&str] = &[
     "--no-audit",
@@ -61,6 +63,17 @@ pub(crate) const NPM_COMMON: &[&str] = &[
     "--loglevel=info",
     "--legacy-peer-deps=false",
 ];
+
+/// The PowerI package is published to the public npm registry. A user's
+/// configured mirror (e.g. npmmirror) is preferred for speed, but can serve an
+/// older `latest` for days. Only when the mirror is behind npmjs do installs
+/// pin the `@poweri` scope to npmjs; every other dependency still comes from
+/// the user's configured registry.
+pub(crate) const PACKAGE_REGISTRY_ARG: &str = "--@poweri:registry=https://registry.npmjs.org";
+/// npm's default `replace-registry-host=npmjs` rewrites the official tarball
+/// URL back to the configured mirror host, which 404s when the mirror has not
+/// synced the version yet. Keep the tarball URL exactly as npmjs returned it.
+pub(crate) const REPLACE_REGISTRY_HOST_ARG: &str = "--replace-registry-host=never";
 
 /// Error payload emitted with `web:install-failed`.
 #[derive(Clone, serde::Serialize)]
@@ -208,6 +221,160 @@ pub(crate) fn npm_bin(node: &Path) -> Option<PathBuf> {
         .map(|d| d.join(if cfg!(windows) { "npm.cmd" } else { "npm" }))
         .filter(|p| p.is_file())
         .or_else(|| crate::env_detection::find_bin("npm"))
+}
+
+/// Parse `npm view <pkg> version --json` stdout. npm 11 prints a bare JSON
+/// string (`"0.22.2"`); npm 12 wraps it in an array (`["0.22.2"]`). Take the
+/// highest version in either shape; malformed output yields `""`.
+#[cfg_attr(debug_assertions, allow(dead_code))]
+pub(crate) fn parse_npm_view_version(out: &str) -> String {
+    let trimmed = out.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    match serde_json::from_str::<Value>(trimmed) {
+        Ok(Value::String(s)) => s,
+        Ok(Value::Array(items)) => items
+            .iter()
+            .filter_map(|v| v.as_str())
+            .max_by(|a, b| crate::env_detection::version_cmp(a, b))
+            .unwrap_or("")
+            .to_string(),
+        _ => trimmed.trim_matches('"').to_string(),
+    }
+}
+
+/// Latest versions reported by the user's configured registry (usually a
+/// domestic mirror) and by the official npmjs registry.
+#[cfg_attr(debug_assertions, allow(dead_code))]
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(crate) struct LatestVersions {
+    pub mirror: String,
+    pub official: String,
+}
+
+#[cfg_attr(debug_assertions, allow(dead_code))]
+impl LatestVersions {
+    /// Highest version across both registries. A lagging mirror must not hide
+    /// a release that is already on npmjs.
+    pub(crate) fn best(&self) -> String {
+        if self.mirror.is_empty() {
+            return self.official.clone();
+        }
+        if self.official.is_empty() {
+            return self.mirror.clone();
+        }
+        if crate::env_detection::version_cmp(&self.official, &self.mirror)
+            == std::cmp::Ordering::Greater
+        {
+            self.official.clone()
+        } else {
+            self.mirror.clone()
+        }
+    }
+
+    /// Prefer the configured mirror. Only when it is behind npmjs do installs
+    /// pin the `@poweri` scope to npmjs (dependencies stay on the mirror).
+    pub(crate) fn prefer_official_scope(&self) -> bool {
+        !self.official.is_empty()
+            && crate::env_detection::version_cmp(&self.official, &self.mirror)
+                == std::cmp::Ordering::Greater
+    }
+}
+
+/// Upper bound on one `npm view` probe. Caps the process so a hung registry
+/// (broken proxy, credential prompt) cannot park the check for a whole session.
+#[cfg(not(debug_assertions))]
+const VIEW_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// Read the `latest` version of PACKAGE_NAME from one registry via `npm view`.
+/// `official=false` uses the user's configured registry (mirror);
+/// `official=true` pins the `@poweri` scope to npmjs. Returns `""` on any
+/// failure.
+#[cfg(not(debug_assertions))]
+fn npm_view_version(node: &Path, npm: &Path, official: bool) -> String {
+    let label = if official { "npmjs" } else { "configured registry" };
+    let mut cmd = crate::env_detection::launcher(&npm.to_string_lossy(), node.parent());
+    #[cfg(windows)]
+    crate::env_detection::hide_console(&mut cmd);
+    cmd.args([
+        "view",
+        PACKAGE_NAME,
+        "version",
+        "--json",
+        "--loglevel=error",
+        "--fetch-timeout=8000",
+        "--fetch-retries=1",
+        "--prefer-online",
+    ]);
+    if official {
+        cmd.args([PACKAGE_REGISTRY_ARG, REPLACE_REGISTRY_HOST_ARG]);
+    }
+    cmd.stdout(Stdio::piped()).stderr(Stdio::null());
+    let mut child = match cmd.spawn() {
+        Ok(c) => c,
+        Err(e) => {
+            crate::logger::log_line(&format!("npm view ({label}): failed to spawn: {e}"));
+            return String::new();
+        }
+    };
+    let deadline = Instant::now() + VIEW_TIMEOUT;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => break,
+            Ok(Some(status)) => {
+                crate::logger::log_line(&format!(
+                    "npm view ({label}) exited with {:?}",
+                    status.code()
+                ));
+                return String::new();
+            }
+            Ok(None) => {
+                if Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    crate::logger::log_line(&format!("npm view ({label}) timed out"));
+                    return String::new();
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Err(e) => {
+                crate::logger::log_line(&format!("npm view ({label}) wait failed: {e}"));
+                let _ = child.kill();
+                let _ = child.wait();
+                return String::new();
+            }
+        }
+    }
+    let mut out = String::new();
+    if let Some(mut stdout) = child.stdout.take() {
+        if stdout.read_to_string(&mut out).is_err() {
+            crate::logger::log_line(&format!("npm view ({label}): failed to read stdout"));
+            return String::new();
+        }
+    }
+    parse_npm_view_version(&out)
+}
+
+/// Probe both the configured registry and npmjs concurrently. Both probes are
+/// best-effort: an unreachable registry yields `""`.
+#[cfg(not(debug_assertions))]
+pub(crate) fn latest_versions() -> LatestVersions {
+    let Ok((_, node)) = crate::env_detection::check_node_requirement() else {
+        return LatestVersions::default();
+    };
+    let Some(npm) = npm_bin(&node) else {
+        return LatestVersions::default();
+    };
+    let (mirror, official) = std::thread::scope(|s| {
+        let mirror = s.spawn(|| npm_view_version(&node, &npm, false));
+        let official = s.spawn(|| npm_view_version(&node, &npm, true));
+        (
+            mirror.join().unwrap_or_default(),
+            official.join().unwrap_or_default(),
+        )
+    });
+    LatestVersions { mirror, official }
 }
 
 /// Spawn npm (via the fnm-aware base launcher). stdout is the `--json` big
@@ -362,8 +529,11 @@ fn package_spec() -> String {
 ///
 /// Not cfg-gated (only dead-code-allowed in debug) so `cargo test` can
 /// assert the produced argument list; release behavior is identical.
+/// npm install args for `PACKAGE_NAME`, optionally pinning only the `@poweri`
+/// scope to npmjs when the configured mirror is behind. Dependencies keep
+/// using the configured registry.
 #[cfg_attr(debug_assertions, allow(dead_code))]
-fn build_npm_args(prefix: &str) -> Vec<String> {
+fn build_npm_args_for(prefix: &str, official_scope: bool) -> Vec<String> {
     let mut args = vec![
         "install".to_string(),
         "--prefix".to_string(),
@@ -383,6 +553,10 @@ fn build_npm_args(prefix: &str) -> Vec<String> {
     #[cfg(target_arch = "x86_64")]
     args.push("--cpu=x64".to_string());
     args.extend(NPM_COMMON.iter().map(|s| s.to_string()));
+    if official_scope {
+        args.push(PACKAGE_REGISTRY_ARG.to_string());
+        args.push(REPLACE_REGISTRY_HOST_ARG.to_string());
+    }
     args.push(package_spec());
     args
 }
@@ -876,7 +1050,23 @@ pub(crate) fn ensure_web_installed(app: &AppHandle, node: &Path) -> Result<PathB
         "server:stdout",
         format!("$ npm install --prefix {prefix} {PACKAGE_NAME}"),
     );
-    let args = build_npm_args(prefix);
+    // Prefer the user's configured registry (usually a domestic mirror). Only
+    // when the mirror is behind npmjs do we fetch the @poweri package itself
+    // from npmjs; its dependencies still come from the mirror.
+    let versions = latest_versions();
+    let official_scope = versions.prefer_official_scope();
+    if official_scope {
+        crate::logger::log_line(&format!(
+            "web install: configured registry latest={} < npmjs latest={} — using npmjs for @poweri scope only",
+            if versions.mirror.is_empty() {
+                "unavailable"
+            } else {
+                &versions.mirror
+            },
+            versions.official
+        ));
+    }
+    let args = build_npm_args_for(prefix, official_scope);
     run_npm(app, node, &args, INSTALL_TIMEOUT)?;
 
     // Post-install whitelist pruning (issue 25): source maps, type
@@ -1004,8 +1194,50 @@ mod tests {
     }
 
     #[test]
+    fn parse_npm_view_version_handles_string_and_array_shapes() {
+        assert_eq!(parse_npm_view_version("\"0.22.2\"\n"), "0.22.2");
+        assert_eq!(parse_npm_view_version("[\"0.22.2\"]\n"), "0.22.2");
+        assert_eq!(
+            parse_npm_view_version("[\"0.2.12\", \"0.22.2\"]"),
+            "0.22.2"
+        );
+        assert_eq!(parse_npm_view_version(""), "");
+    }
+
+    #[test]
+    fn latest_versions_prefers_mirror_unless_it_lags() {
+        let synced = LatestVersions {
+            mirror: "0.22.2".to_string(),
+            official: "0.22.2".to_string(),
+        };
+        assert_eq!(synced.best(), "0.22.2");
+        assert!(!synced.prefer_official_scope());
+
+        let lagging = LatestVersions {
+            mirror: "0.2.12".to_string(),
+            official: "0.22.2".to_string(),
+        };
+        assert_eq!(lagging.best(), "0.22.2");
+        assert!(lagging.prefer_official_scope());
+
+        let mirror_only = LatestVersions {
+            mirror: "0.22.2".to_string(),
+            official: String::new(),
+        };
+        assert_eq!(mirror_only.best(), "0.22.2");
+        assert!(!mirror_only.prefer_official_scope());
+
+        let official_only = LatestVersions {
+            mirror: String::new(),
+            official: "0.22.2".to_string(),
+        };
+        assert_eq!(official_only.best(), "0.22.2");
+        assert!(official_only.prefer_official_scope());
+    }
+
+    #[test]
     fn build_npm_args_shape_and_order() {
-        let args = build_npm_args("/tmp/prefix");
+        let args = build_npm_args_for("/tmp/prefix", false);
         assert_eq!(args.first().map(String::as_str), Some("install"));
         let prefix_at = args
             .iter()
@@ -1024,6 +1256,13 @@ mod tests {
         assert!(args.contains(&"--no-audit".to_string()));
         assert!(args.contains(&"--no-package-lock".to_string()));
         assert!(args.contains(&"--legacy-peer-deps=false".to_string()));
+        // Default install prefers the configured registry; the official
+        // override is only added when the mirror lags npmjs.
+        assert!(!args.contains(&PACKAGE_REGISTRY_ARG.to_string()));
+        assert!(!args.contains(&REPLACE_REGISTRY_HOST_ARG.to_string()));
+        let official = build_npm_args_for("/tmp/prefix", true);
+        assert!(official.contains(&PACKAGE_REGISTRY_ARG.to_string()));
+        assert!(official.contains(&REPLACE_REGISTRY_HOST_ARG.to_string()));
         // Install spec is always @latest (see package_spec docs): first-run
         // and upgrade agree, and shell releases never 404 on a missing
         // matching npm version. Hardcoded here so reverting to a version
@@ -1037,35 +1276,35 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn build_npm_args_os_is_darwin_on_macos() {
-        let args = build_npm_args("/tmp/prefix");
+        let args = build_npm_args_for("/tmp/prefix", false);
         assert!(args.contains(&"--os=darwin".to_string()));
     }
 
     #[cfg(target_os = "windows")]
     #[test]
     fn build_npm_args_os_is_win32_on_windows() {
-        let args = build_npm_args("/tmp/prefix");
+        let args = build_npm_args_for("/tmp/prefix", false);
         assert!(args.contains(&"--os=win32".to_string()));
     }
 
     #[cfg(target_os = "linux")]
     #[test]
     fn build_npm_args_os_is_linux_on_linux() {
-        let args = build_npm_args("/tmp/prefix");
+        let args = build_npm_args_for("/tmp/prefix", false);
         assert!(args.contains(&"--os=linux".to_string()));
     }
 
     #[cfg(target_arch = "aarch64")]
     #[test]
     fn build_npm_args_cpu_is_arm64_on_aarch64() {
-        let args = build_npm_args("/tmp/prefix");
+        let args = build_npm_args_for("/tmp/prefix", false);
         assert!(args.contains(&"--cpu=arm64".to_string()));
     }
 
     #[cfg(target_arch = "x86_64")]
     #[test]
     fn build_npm_args_cpu_is_x64_on_x86_64() {
-        let args = build_npm_args("/tmp/prefix");
+        let args = build_npm_args_for("/tmp/prefix", false);
         assert!(args.contains(&"--cpu=x64".to_string()));
     }
 
