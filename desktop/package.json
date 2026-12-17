@@ -1,7 +1,7 @@
 {
   "name": "@poweri/desktop",
   "private": true,
-  "version": "0.2.12",
+  "version": "0.2.13",
   "description": "PowerI Desktop Tauri shell hosting upstream pi-web with PowerI branding",
   "scripts": {
     "shell:dev": "vite",

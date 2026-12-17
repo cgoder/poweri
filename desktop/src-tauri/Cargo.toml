@@ -1,6 +1,6 @@
 [package]
 name = "poweri-desktop"
-version = "0.2.12"
+version = "0.2.13"
 description = "Native desktop wrapper for the pi-web coding agent UI"
 authors = ["tianzhao"]
 edition = "2021"
