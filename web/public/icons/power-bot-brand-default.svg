@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -1.5 67.3533 60.4409" fill="none">
+  <defs>
+    <linearGradient id="power-icon-grad" x1="9.54171" y1="92.5437" x2="100.461" y2="25.267" gradientUnits="userSpaceOnUse">
+      <stop offset="0.0938767" stop-color="#5CB6FF"/>
+      <stop offset="0.321253" stop-color="#1F7CFF"/>
+      <stop offset="0.883963" stop-color="#D665FF"/>
+    </linearGradient>
+    <style>
+      .bot-body {
+        animation: bot-breathe 4.2s ease-in-out infinite;
+      }
+      .eyes-look {
+        animation: eyes-glance 7s ease-in-out infinite;
+      }
+      .eyes-blink {
+        transform-origin: 33.68px 29.51px;
+        animation: eyes-blink 7s ease-in-out infinite;
+      }
+      @keyframes bot-breathe {
+        0%, 100% { transform: translateY(0.6px); }
+        50% { transform: translateY(-1.2px); }
+      }
+      @keyframes eyes-glance {
+        0%, 36%, 58%, 100% { transform: translateX(0); }
+        42%, 52% { transform: translateX(2.6px); }
+      }
+      @keyframes eyes-blink {
+        0%, 26%, 30%, 68%, 72%, 76%, 100% { transform: scaleY(1); }
+        28%, 70%, 74% { transform: scaleY(0.1); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .bot-body, .eyes-look, .eyes-blink { animation: none; }
+      }
+    </style>
+  </defs>
+  <g class="bot-body">
+    <g class="eyes-look">
+      <g class="eyes-blink">
+        <path d="M26.4928 24.5717C23.4105 24.5717 22.2945 26.7813 22.2945 29.5077C22.2945 32.2341 23.2187 34.4437 26.4928 34.4437C29.7422 34.4437 30.5287 32.3571 30.5287 29.6357C30.5287 26.9044 29.5849 24.5717 26.4928 24.5717Z" fill="url(#power-icon-grad)"/>
+        <path d="M36.835 29.5077C36.835 26.7813 37.9509 24.5717 41.0332 24.5717C44.1253 24.5717 45.0692 26.9044 45.0692 29.6357C45.0692 32.3571 44.2826 34.4437 41.0332 34.4437C37.7592 34.4437 36.835 32.2341 36.835 29.5077Z" fill="url(#power-icon-grad)"/>
+      </g>
+    </g>
+    <path fill-rule="evenodd" clip-rule="evenodd" d="M41.8887 4.77362L42.808 0C58.1752 0 67.3582 15.8169 67.3533 31.1073C67.3533 45.6299 59.3649 57.4409 38.9735 57.4409H28.3797C7.57546 57.4409 0 45.625 0 31.1073C0 16.5846 12.7323 4.77362 28.3797 4.77362H41.8887ZM28.3846 46.3386H38.9785C52.1433 46.3386 56.2678 39.5079 56.2629 31.1073C56.2629 17.6083 48.481 11.314 42.926 11.1024L42.0018 15.876H28.3797C18.8477 15.876 11.0904 22.7067 11.0904 31.1073C11.0904 39.5079 16.0358 46.3386 28.3846 46.3386Z" fill="url(#power-icon-grad)"/>
+  </g>
+</svg>

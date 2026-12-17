@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 76 76" fill="none">
+  <defs>
+    <linearGradient id="power-grad-power-bot-retrying-anim" x1="10.0197" y1="68" x2="68" y2="8" gradientUnits="userSpaceOnUse">
+      <stop offset="0.09" stop-color="#5cb6ff"/>
+      <stop offset="0.42" stop-color="#1f7cff"/>
+      <stop offset="0.92" stop-color="#d665ff"/>
+    </linearGradient>
+    <clipPath id="power-clip-power-bot-retrying-anim">
+      <path d="M44.4851 5.83333L43.5297 10.6811H29.4949C13.2326 10.6811 0 22.6756 0 37.4239C0 52.1672 7.87314 64.1667 29.4949 64.1667H40.5051C61.6977 64.1667 70 52.1722 70 37.4239C70 21.896 60.4562 5.83333 44.4851 5.83333ZM40.5051 52.8918H29.4949C16.6608 52.8918 11.5262 45.955 11.5262 37.4239C11.5262 28.8928 19.5883 21.956 29.4949 21.956H43.6523L44.6128 17.1082C50.3861 17.3231 58.4738 23.7152 58.4738 37.4239C58.4789 45.955 54.1873 52.8918 40.5051 52.8918Z"/>
+    </clipPath>
+    <linearGradient id="power-fade-power-bot-retrying-anim" x1="64" y1="36" x2="6" y2="36" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="white" stop-opacity="1"/>
+      <stop offset="25%" stop-color="white" stop-opacity="0.86"/>
+      <stop offset="56%" stop-color="white" stop-opacity="0.34"/>
+      <stop offset="82%" stop-color="white" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="white" stop-opacity="0"/>
+    </linearGradient>
+    <mask id="power-mask-power-bot-retrying-anim" maskUnits="userSpaceOnUse" x="0" y="0" width="70" height="70">
+      <rect x="-10" y="-10" width="90" height="90" fill="url(#power-fade-power-bot-retrying-anim)" class="mask-sweep"/>
+    </mask>
+    <style>
+      .track { fill-opacity: 0.16; }
+      .arc {
+        stroke-dasharray: 82 18;
+        stroke-dashoffset: 100;
+        animation: spPowerOrbit 1.5s linear infinite;
+      }
+      .mask-sweep {
+        transform-origin: 35px 36px;
+        animation: spPowerMaskSpin 1.5s linear infinite;
+      }
+
+      .badge-pulse {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: spPowerBadgeZoom 1.3s ease-in-out infinite;
+      }
+      .retry-icon {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: spPowerGearSpin 1.15s linear infinite;
+      }
+
+      @keyframes spPowerOrbit {
+        to { stroke-dashoffset: 0; }
+      }
+      @keyframes spPowerMaskSpin {
+        from { transform: rotate(105deg); }
+        to { transform: rotate(465deg); }
+      }
+
+      @keyframes spPowerBadgeZoom {
+        0%, 100% { transform: scale(0.88); }
+        50% { transform: scale(1.12); }
+      }
+      @keyframes spPowerGearSpin {
+        to { transform: rotate(360deg); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * { animation: none !important; }
+      }
+    </style>
+  </defs>
+  <g class="body">
+      <path d="M44.4851 5.83333L43.5297 10.6811H29.4949C13.2326 10.6811 0 22.6756 0 37.4239C0 52.1672 7.87314 64.1667 29.4949 64.1667H40.5051C61.6977 64.1667 70 52.1722 70 37.4239C70 21.896 60.4562 5.83333 44.4851 5.83333ZM40.5051 52.8918H29.4949C16.6608 52.8918 11.5262 45.955 11.5262 37.4239C11.5262 28.8928 19.5883 21.956 29.4949 21.956H43.6523L44.6128 17.1082C50.3861 17.3231 58.4738 23.7152 58.4738 37.4239C58.4789 45.955 54.1873 52.8918 40.5051 52.8918Z" fill="url(#power-grad-power-bot-retrying-anim)" class="track"/>
+      <g clip-path="url(#power-clip-power-bot-retrying-anim)" mask="url(#power-mask-power-bot-retrying-anim)">
+        <path d="M44.2 11.5C56.8 12.2 64.2 23.6 64.2 37.4C64.2 49.4 57.5 58.5 40.5 58.5H29.5C12.2 58.5 5.8 49.4 5.8 37.4C5.8 25.4 16.2 16.3 29.5 16.3H43.6Z" pathLength="100" stroke="url(#power-grad-power-bot-retrying-anim)" stroke-width="14" stroke-linecap="round" class="arc"/>
+      </g>
+      <g stroke="url(#power-grad-power-bot-retrying-anim)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" fill="none">
+        <path d="M 23.4 32.8 L 30.8 36.3 L 23.4 39.8"/>
+        <path d="M 46.6 32.8 L 39.2 36.3 L 46.6 39.8"/>
+      </g>
+  </g>
+    <g transform="translate(58, 55)">
+      <circle cx="0" cy="0" r="13.2" fill="#ffffff"/>
+      <g class="badge-pulse">
+        <circle cx="0" cy="0" r="10.8" fill="#ff6418"/>
+        <g class="retry-icon">
+          <path d="M 4.6 -2.8 A 5.4 5.4 0 1 0 5.2 1.8" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+          <path d="M 5.6 -5.8 L 6.0 -1.8 L 2.0 -2.3 Z" fill="#ffffff"/>
+        </g>
+      </g>
+    </g>
+</svg>

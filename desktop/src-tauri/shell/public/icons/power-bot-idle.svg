@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 76 76" fill="none">
+  <defs>
+    <linearGradient id="power-grad-power-bot-idle-anim" x1="10.0197" y1="68" x2="68" y2="8" gradientUnits="userSpaceOnUse">
+      <stop offset="0.09" stop-color="#5cb6ff"/>
+      <stop offset="0.42" stop-color="#1f7cff"/>
+      <stop offset="0.92" stop-color="#d665ff"/>
+    </linearGradient>
+    <style>
+      .eyes-blink {
+        transform-origin: 35px 36.25px;
+        animation: spPowerSpinnerBlink 3.6s ease-in-out infinite;
+      }
+
+      .body { animation: spPowerBreathe 3.2s ease-in-out infinite; }
+
+      @keyframes spPowerSpinnerBlink {
+        0%, 40%, 46%, 82%, 88%, 100% { transform: scaleY(1); }
+        43%, 85% { transform: scaleY(0.12); }
+      }
+
+      @keyframes spPowerBreathe {
+        0%, 100% { transform: translateY(0.8px); }
+        50% { transform: translateY(-1.4px); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * { animation: none !important; }
+      }
+    </style>
+  </defs>
+  <g class="body">
+      <path d="M44.4851 5.83333L43.5297 10.6811H29.4949C13.2326 10.6811 0 22.6756 0 37.4239C0 52.1672 7.87314 64.1667 29.4949 64.1667H40.5051C61.6977 64.1667 70 52.1722 70 37.4239C70 21.896 60.4562 5.83333 44.4851 5.83333ZM40.5051 52.8918H29.4949C16.6608 52.8918 11.5262 45.955 11.5262 37.4239C11.5262 28.8928 19.5883 21.956 29.4949 21.956H43.6523L44.6128 17.1082C50.3861 17.3231 58.4738 23.7152 58.4738 37.4239C58.4789 45.955 54.1873 52.8918 40.5051 52.8918Z" fill="url(#power-grad-power-bot-idle-anim)"/>
+      <g class="eyes-blink">
+        <rect x="23" y="31" width="8.5" height="10.5" rx="4.2" fill="url(#power-grad-power-bot-idle-anim)"/>
+        <rect x="38.5" y="31" width="8.5" height="10.5" rx="4.2" fill="url(#power-grad-power-bot-idle-anim)"/>
+      </g>
+  </g>
+</svg>

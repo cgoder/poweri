@@ -18,7 +18,8 @@
         "poweri/lib/app-update-badge.test.mjs",
         "poweri/lib/app-update-badge.ts",
         "poweri/lib/i18n.ts",
-        "poweri/lib/poweri-bridge.ts"
+        "poweri/lib/poweri-bridge.ts",
+        "public/icons/power-bot-brand-default.svg"
       ],
       "intrusions": [
         {
@@ -48,7 +49,7 @@
         {
           "file": "components/ChatWindow.tsx",
           "category": "branding",
-          "reason": "首页 hero 标题由 Pi Web 替换为 PowerI，logo 尺寸调整为 128x128 配合居中展示",
+          "reason": "首页 hero 标题由 Pi Web 替换为 PowerI，logo 换成动态 SVG 品牌图标（128x128 居中展示）",
           "risk": "low"
         },
         {
@@ -97,6 +98,12 @@
           "file": "public/offline.html",
           "category": "branding",
           "reason": "由 branding/public/offline.html 覆盖为 PowerI 离线页",
+          "risk": "low"
+        },
+        {
+          "file": "app/login/page.tsx",
+          "category": "branding",
+          "reason": "登录页 logo 换成动态 SVG 品牌图标",
           "risk": "low"
         }
       ]

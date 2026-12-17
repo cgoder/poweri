@@ -1456,7 +1456,7 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
           <div className="new-session-hero" style={{ paddingLeft: 16, paddingRight: isMobile ? 16 : 52 }}>
             <div className="new-session-hero-inner" style={{ maxWidth: "var(--chat-content-max-width, 820px)" }}>
               <div className="new-session-brand">
-                <Image src="/icons/icon-192.png" width={128} height={128} alt="PowerI" priority className="new-session-logo" />
+                <Image src="/icons/power-bot-brand-default.svg" width={128} height={128} alt="PowerI" priority className="new-session-logo" />
                 <div className="new-session-brand-text">
                   <span className="new-session-brand-name">PowerI</span>
                   <span className="new-session-meta">

@@ -85,7 +85,7 @@ const chatChanged = patchFile("components/ChatWindow.tsx", (content) => {
   return content
     .replace(
       '<Image src="/icons/icon-192.png" width={40} height={40} alt="" priority className="new-session-logo" />',
-      '<Image src="/icons/icon-192.png" width={128} height={128} alt="PowerI" priority className="new-session-logo" />',
+      '<Image src="/icons/power-bot-brand-default.svg" width={128} height={128} alt="PowerI" priority className="new-session-logo" />',
     )
     .replace(
       '<span className="new-session-brand-name">Pi Web</span>',

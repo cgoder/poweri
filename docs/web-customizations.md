@@ -19,7 +19,7 @@
 
 > **历史包袱**：2026-09-07 mirror（c852ee7）把一整代自研改动带入 web/ 但未登记：子代理体系、i18n（zh-TW）、设置面板重构、Web Push + PWA、模型选择器拆分、WSL/代理安全修正。本次补齐 88 条侵入登记 + 174 条独立新增登记。
 
-## 侵入上游文件（13 条）
+## 侵入上游文件（14 条）
 
 ### PowerI 产品能力（3）：PowerI 产品能力：在上游共享文件里实现的产品功能（本应在 poweri/ 下，属待收敛项）
 
@@ -31,28 +31,29 @@
 | `web/components/ChatWindow.tsx` | 移除上游 NewSessionUpdateLink（查询 @agegr/pi-web，PowerI 下数据不对）；版本更新统一收敛到 设置 → 通用 →「版本与更新」 | 中 |
 | `web/components/SettingsPanel.tsx` | 常规设置末尾挂载 VersionUpdateSection（版本与更新）；常规 tab 增加应用更新圆点与 title | 中 |
 
-### 品牌/PWA（10）：品牌与 PWA 形态：图标、离线页、视口变量
+### 品牌/PWA（11）：品牌与 PWA 形态：图标、离线页、视口变量
 
-风险分布：高 0 / 中 0 / 低 10
+风险分布：高 0 / 中 0 / 低 11
 
 | 文件 | 改动 | 风险 |
 |---|---|---|
 | `web/app/favicon.ico` | 由 branding/app/favicon.ico 覆盖为 PowerI 品牌图标（scripts/apply-branding.mjs 自动同步） | 低 |
 | `web/app/globals.css` | 末尾追加 @import "./poweri-brand.css"; 引入居中 PowerI 首页 hero 品牌样式 | 低 |
 | `web/app/layout.tsx` | 站点 title 与 appleWebApp.title 由 Pi Web 替换为 PowerI | 低 |
+| `web/app/login/page.tsx` | 登录页 logo 换成动态 SVG 品牌图标 | 低 |
 | `web/components/AppShell.tsx` | 应用壳顶栏与侧栏标题由 Pi Web 替换为 PowerI | 低 |
-| `web/components/ChatWindow.tsx` | 首页 hero 标题由 Pi Web 替换为 PowerI，logo 尺寸调整为 128x128 配合居中展示 | 低 |
+| `web/components/ChatWindow.tsx` | 首页 hero 标题由 Pi Web 替换为 PowerI，logo 换成动态 SVG 品牌图标（128x128 居中展示） | 低 |
 | `web/package.json` | 包名由 @agegr/pi-web 替换为 @poweri/poweri-web，供 Tauri 壳更新检查与安装；test 脚本纳入 poweri/**/*.test.mjs | 低 |
 | `web/public/icons/apple-touch-icon.png` | 由 branding/public/icons/apple-touch-icon.png 覆盖为 PowerI 品牌图标 | 低 |
 | `web/public/icons/icon-192.png` | 由 branding/public/icons/icon-192.png 覆盖为 PowerI 品牌图标 | 低 |
 | `web/public/icons/icon-512.png` | 由 branding/public/icons/icon-512.png 覆盖为 PowerI 品牌图标 | 低 |
 | `web/public/offline.html` | 由 branding/public/offline.html 覆盖为 PowerI 离线页 | 低 |
 
-## 独立新增文件（10 条，零冲突）
+## 独立新增文件（11 条，零冲突）
 
 - **poweri/ 产品层**（8）：`poweri/components/AppUpdateDot.tsx`、`poweri/components/VersionUpdateSection.tsx`、`poweri/hooks/useAppUpdate.ts`、`poweri/hooks/useAppUpdateBadge.ts`、`poweri/lib/app-update-badge.test.mjs`、`poweri/lib/app-update-badge.ts`、`poweri/lib/i18n.ts`、`poweri/lib/poweri-bridge.ts`
 - **app/api/ 新增 API**（1）：`app/api/web-update/route.ts`
-- **其它**（1）：`app/poweri-brand.css`
+- **其它**（2）：`app/poweri-brand.css`、`public/icons/power-bot-brand-default.svg`
 
 ## 已知缺口（升级前必须先处理）
 
